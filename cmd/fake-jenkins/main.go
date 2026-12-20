@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/srbarrios/jenkins-prometheus-exporter/internal/fakejenkins"
+	"github.com/srbarrios/jenkins-testops-exporter/internal/fakejenkins"
 )
 
 func main() {

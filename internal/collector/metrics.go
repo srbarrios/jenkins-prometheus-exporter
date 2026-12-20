@@ -5,7 +5,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 
-	"github.com/srbarrios/jenkins-prometheus-exporter/internal/config"
+	"github.com/srbarrios/jenkins-testops-exporter/internal/config"
 )
 
 const ns = "testops"
