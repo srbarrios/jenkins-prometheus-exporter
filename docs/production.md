@@ -19,7 +19,7 @@ docker run -d --name testops-exporter -p 9118:9118 \
   -e JENKINS_TOKEN=... \
   -v $PWD/config.yaml:/etc/jenkins-testops-exporter/config.yaml:ro \
   -v testops-state:/var/lib/jenkins-testops-exporter \
-  jenkins-testops-exporter            # build it first: docker build -t jenkins-testops-exporter .
+  ghcr.io/srbarrios/jenkins-testops-exporter:v0.2.0   # linux/amd64 and linux/arm64; pin a version
 ```
 
 **Binary + systemd**
