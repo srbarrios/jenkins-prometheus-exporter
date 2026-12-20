@@ -49,6 +49,16 @@ Point the exporter at `http://localhost:8081` with a rule such as `{match: "e2e"
 
 This run confirmed the client against Jenkins 2.541.3: job-tree discovery through folders, build parameters, the JUnit `testReport` and the Stage View `wfapi`.
 
+## Releases
+
+Pushing a version tag publishes a release (see [`release.yml`](../.github/workflows/release.yml)):
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+The workflow runs the tests, then GoReleaser attaches Linux, macOS and Windows binaries (amd64 and arm64) with `checksums.txt`, the example config, the alert rules and the dashboards to a GitHub release, with a changelog built from the commit messages (`feat:`, `fix:`). It also pushes a multi-arch container image to `ghcr.io/<owner>/<repo>`. To try the packaging locally without publishing: `docker run --rm -v "$PWD":/src -w /src goreleaser/goreleaser release --snapshot --clean --skip=publish`.
+
 ## How a change flows
 
 | I want to... | Touch |

@@ -10,3 +10,6 @@ docs/media/.tmp/
 docs/media/tour.webm
 
 .DS_Store
+
+# GoReleaser output
+dist/
