@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/srbarrios/jenkins-testops-exporter/internal/classify"
 )
 
 // Config is the root of the YAML configuration file.
@@ -88,6 +90,75 @@ type Tests struct {
 	MaxSeries     int    `yaml:"max_series"`     // cap on tracked (failing/flaky) tests
 	FlakyMode     string `yaml:"flaky_mode"`     // "revision" (default) or "any"
 	RevisionParam string `yaml:"revision_param"` // build parameter used as revision when SCM data is absent
+
+	Classification VerdictConfig `yaml:"classification"`
+}
+
+// VerdictConfig tunes the verdict (flaky, regression, fixed, environmental)
+// given to every test that has failed. Thresholds are counted in builds.
+type VerdictConfig struct {
+	Enabled             *bool   `yaml:"enabled"`
+	Window              int     `yaml:"window"`                   // builds of history kept per test
+	FlakyMinFlips       int     `yaml:"flaky_min_flips"`          // pass/fail flips that make a test flaky when revisions are unknown
+	FixedAfter          int     `yaml:"fixed_after"`              // consecutive passes after which old failures count as healed
+	RegressionMinStreak int     `yaml:"regression_min_streak"`    // consecutive failures that make a regression
+	ClusterMaxStreak    int     `yaml:"cluster_max_streak"`       // longest failure burst still treated as a flaky cluster
+	SporadicMaxRate     float64 `yaml:"sporadic_max_rate"`        // failure rate under which isolated failures are "sporadic"
+	EnvironmentalMin    int     `yaml:"environmental_min_builds"` // builds needed to call an always-failing test environmental
+}
+
+// Params converts the settings into the rule thresholds of package classify.
+func (c VerdictConfig) Params() classify.Params {
+	return classify.Params{
+		FlakyMinFlips:       c.FlakyMinFlips,
+		FixedAfter:          c.FixedAfter,
+		RegressionMinStreak: c.RegressionMinStreak,
+		ClusterMaxStreak:    c.ClusterMaxStreak,
+		SporadicMaxRate:     c.SporadicMaxRate,
+		EnvironmentalMin:    c.EnvironmentalMin,
+	}
+}
+
+func (c *VerdictConfig) applyDefaults() error {
+	d := classify.DefaultParams()
+	if c.Enabled == nil {
+		t := true
+		c.Enabled = &t
+	}
+	if c.Window == 0 {
+		c.Window = 50
+	}
+	if c.FlakyMinFlips == 0 {
+		c.FlakyMinFlips = d.FlakyMinFlips
+	}
+	if c.FixedAfter == 0 {
+		c.FixedAfter = d.FixedAfter
+	}
+	if c.RegressionMinStreak == 0 {
+		c.RegressionMinStreak = d.RegressionMinStreak
+	}
+	if c.ClusterMaxStreak == 0 {
+		c.ClusterMaxStreak = d.ClusterMaxStreak
+	}
+	if c.SporadicMaxRate == 0 {
+		c.SporadicMaxRate = d.SporadicMaxRate
+	}
+	if c.EnvironmentalMin == 0 {
+		c.EnvironmentalMin = d.EnvironmentalMin
+	}
+	switch {
+	case c.Window < 5 || c.Window > 500:
+		return fmt.Errorf("tests.classification.window must be between 5 and 500 builds")
+	case c.FlakyMinFlips < 1 || c.FixedAfter < 1 || c.RegressionMinStreak < 1 || c.ClusterMaxStreak < 1 || c.EnvironmentalMin < 1:
+		return fmt.Errorf("tests.classification thresholds must be positive")
+	case c.SporadicMaxRate <= 0 || c.SporadicMaxRate > 1:
+		return fmt.Errorf("tests.classification.sporadic_max_rate must be in (0, 1]")
+	case c.FixedAfter > c.Window:
+		return fmt.Errorf("tests.classification.fixed_after (%d) cannot exceed window (%d)", c.FixedAfter, c.Window)
+	case c.EnvironmentalMin > c.Window:
+		return fmt.Errorf("tests.classification.environmental_min_builds (%d) cannot exceed window (%d)", c.EnvironmentalMin, c.Window)
+	}
+	return nil
 }
 
 // Stages controls pipeline stage metrics.
@@ -175,6 +246,9 @@ func (c *Config) finish() error {
 	case "revision", "any":
 	default:
 		return fmt.Errorf("tests.flaky_mode must be \"revision\" or \"any\"")
+	}
+	if err := c.Tests.Classification.applyDefaults(); err != nil {
+		return err
 	}
 	if c.Stages.Enabled == nil {
 		t := true
