@@ -13,6 +13,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/srbarrios/jenkins-testops-exporter/internal/classify"
 	"github.com/srbarrios/jenkins-testops-exporter/internal/config"
 	"github.com/srbarrios/jenkins-testops-exporter/internal/jenkins"
 )
@@ -35,7 +36,9 @@ func New(cfg *config.Config, cli *jenkins.Client, version string, log *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	return &Collector{cfg: cfg, cli: cli, m: newMetrics(cfg, version), st: st, log: log, lastJobs: map[string]struct{}{}}, nil
+	c := &Collector{cfg: cfg, cli: cli, m: newMetrics(cfg, version), st: st, log: log, lastJobs: map[string]struct{}{}}
+	c.restoreClassifications()
+	return c, nil
 }
 
 // Registry returns the Prometheus registry to expose.
@@ -313,6 +316,7 @@ func (c *Collector) applyTests(job jenkins.Job, cls config.Classification, st *j
 
 	byType := map[string]*testAgg{}
 	nowFailed := map[string]struct{}{}
+	var touched []touchedTest
 	var slowest []jenkins.TestCase
 
 	for _, tc := range report.Cases {
@@ -355,8 +359,13 @@ func (c *Collector) applyTests(job jenkins.Job, cls config.Classification, st *j
 		if !tracked {
 			continue
 		}
-		lv := join(c.m.Dims(job.FullName, typ, cls, b.Params), tc.ClassName, tc.Name)
+		dims := c.m.Dims(job.FullName, typ, cls, b.Params)
+		lv := join(dims, tc.ClassName, tc.Name)
 		c.m.TestRuns.WithLabelValues(lv...).Inc()
+		if c.classificationOn() {
+			st.record(key, typ, c.labelMap(dims), classify.Outcome{Fail: failed, Rev: revision}, cfg.Tests.Classification.Window)
+			touched = append(touched, touchedTest{key: key, class: tc.ClassName, name: tc.Name, dims: dims})
+		}
 		if failed {
 			c.m.TestFailures.WithLabelValues(lv...).Inc()
 		}
@@ -395,5 +404,12 @@ func (c *Collector) applyTests(job jenkins.Job, cls config.Classification, st *j
 		st.failed = nowFailed
 		st.Revision = revision
 		st.hasReport = true
+		st.reports++
+		if c.classificationOn() {
+			for _, t := range touched {
+				c.publish(job.FullName, st, t)
+			}
+			c.prune(job.FullName, st)
+		}
 	}
 }

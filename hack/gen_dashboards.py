@@ -209,6 +209,21 @@ def result_cell_override(field="Result"):
             "failure": {"color": "red", "index": 2}, "aborted": {"color": "gray", "index": 3}}}]}]}]
 
 
+VERDICT_COLORS = {"flaky": "orange", "regression": "red", "environmental": "dark-red", "fixed": "green", "ambiguous": "blue"}
+
+
+def verdict_cell_override(field="Verdict"):
+    return [{"matcher": {"id": "byName", "options": field}, "properties": [
+        {"id": "custom.cellOptions", "value": {"type": "color-background"}},
+        {"id": "mappings", "value": [{"type": "value", "options": {
+            k: {"color": v, "index": i} for i, (k, v) in enumerate(VERDICT_COLORS.items())}}]}]}]
+
+
+def verdict_series_colors():
+    return [{"matcher": {"id": "byName", "options": k}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": v}}]}
+            for k, v in VERDICT_COLORS.items()]
+
+
 # -------------------------------------------------------------- expressions
 PASSED = lambda w: "sum(increase(%s[%s]))" % (m("testops_tests_total", 'status="passed"'), w)
 RAN = lambda w: "sum(increase(%s[%s]))" % (m("testops_tests_total", 'status=~"passed|failed"'), w)
@@ -333,6 +348,21 @@ def sec_tests(b, p):
                  thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 5}])),
         (6, stat("Skipped tests", "sum(increase(%s[$__range]))" % m("testops_tests_total", 'status="skipped"'), "short", "Skipped test executions.", decimals=0)),
         (6, stat("Test executions", "sum(increase(%s[$__range]))" % m("testops_tests_total"), "short", decimals=0)),
+    ])
+    verdicts = ("topk(30, max by (jenkins_job, class, test, pattern, reason)(%s) * on(jenkins_job, class, test) group_left() "
+                "max by (jenkins_job, class, test)(%s))" % (m("testops_test_classification"), m("testops_test_flakiness_score")))
+    by_pattern = bargauge("Tests by verdict", "count by (pattern)(%s)" % m("testops_test_classification"), "{{pattern}}", "short",
+                          "How many failing tests fall in each verdict. flaky: different results for the same code. regression: broken now, in a row. "
+                          "fixed: healthy again. environmental: fails every time (dead test or broken environment). ambiguous: the rules cannot tell yet.")
+    by_pattern["fieldConfig"]["overrides"] = verdict_series_colors()
+    b.line(11, [
+        (8, by_pattern),
+        (16, table("What is wrong with each test?", verdicts,
+                   {"jenkins_job": "Job", "class": "Class / suite", "test": "Test", "pattern": "Verdict", "reason": "Why", "Value": "Flakiness score"},
+                   "none", hide=["instance", "job", "type"], order=["jenkins_job", "class", "test", "pattern", "reason", "Value"],
+                   extra_overrides=verdict_cell_override(), decimals=2, minv=0, maxv=1,
+                   desc="The exporter classifies every test that has failed from its recent builds (docs/classification.md). "
+                        "Flakiness score: 0 = not flaky, 1 = flaky. The full explanation is served by /api/v1/tests.")),
     ])
     b.line(10, [
         (14, table("Top 20 flaky tests", "topk(20, %s > 0)" % flaky, dict(names, Value="Flips"), "short", hide=["instance", "job", "type"], order=order, decimals=0,

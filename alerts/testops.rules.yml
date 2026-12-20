@@ -49,6 +49,24 @@ groups:
           summary: "{{ $labels.class }}.{{ $labels.test }} fails most of the time in {{ $labels.jenkins_job }}"
           description: "More than half of its executions of the last 3 days failed: probably a real regression or a dead test."
 
+      # The two rules below use the verdict computed by the exporter
+      # (docs/classification.md): flaky, regression, fixed, environmental, ambiguous.
+      - alert: TestRegressionOpen
+        expr: max by (jenkins_job, type, class, test) (testops_test_classification{pattern="regression"}) == 1
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.class }}.{{ $labels.test }} has been failing in a row in {{ $labels.jenkins_job }}"
+          description: "It fails build after build and never flipped on unchanged code, so it is most likely a real regression. Ask /api/v1/tests?pattern=regression for the details."
+
+      - alert: TestAlwaysFailing
+        expr: max by (jenkins_job, type, class, test) (testops_test_classification{pattern="environmental"}) == 1
+        for: 1d
+        labels: {severity: info}
+        annotations:
+          summary: "{{ $labels.class }}.{{ $labels.test }} fails in every build of {{ $labels.jenkins_job }}"
+          description: "A test that never passes protects nothing: it is either dead (fix or delete it) or the environment it needs is broken."
+
   - name: testops-pipelines
     rules:
       - alert: PipelineStale

@@ -97,3 +97,41 @@ func TestInvalidConfigurations(t *testing.T) {
 		}
 	}
 }
+
+func TestClassificationDefaultsAndOverrides(t *testing.T) {
+	c, err := Parse([]byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := c.Tests.Classification
+	if !*k.Enabled || k.Window != 50 || k.FixedAfter != 20 || k.RegressionMinStreak != 3 || k.EnvironmentalMin != 10 {
+		t.Errorf("unexpected defaults: %+v", k)
+	}
+	if p := k.Params(); p.FlakyMinFlips != 3 || p.ClusterMaxStreak != 6 || p.SporadicMaxRate != 0.3 {
+		t.Errorf("unexpected params: %+v", p)
+	}
+
+	c, err = Parse([]byte(base + "tests:\n  classification: {window: 30, fixed_after: 10, regression_min_streak: 5}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := c.Tests.Classification; k.Window != 30 || k.FixedAfter != 10 || k.RegressionMinStreak != 5 || k.FlakyMinFlips != 3 {
+		t.Errorf("overrides not applied or defaults lost: %+v", k)
+	}
+}
+
+func TestInvalidClassification(t *testing.T) {
+	for name, y := range map[string]string{
+		"window too small":          "{window: 2}",
+		"window too large":          "{window: 1000}",
+		"negative threshold":        "{regression_min_streak: -1}",
+		"rate above one":            "{sporadic_max_rate: 1.5}",
+		"fixed_after over window":   "{window: 10, fixed_after: 20}",
+		"environmental over window": "{window: 10, fixed_after: 5, environmental_min_builds: 20}",
+		"unknown key":               "{windo: 10}",
+	} {
+		if _, err := Parse([]byte(base + "tests:\n  classification: " + y + "\n")); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}

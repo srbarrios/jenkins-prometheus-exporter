@@ -38,6 +38,17 @@ The sections below list the extra labels each metric adds. In the examples `…`
 | `testops_test_flaky_transitions_total` | counter | `class`, `test` | Pass↔fail flips between consecutive builds of the **same revision** |
 | `testops_test_duration_seconds` | gauge | `class`, `test` | Slowest `tests.top_slowest` tests of the latest build of each job |
 
+### Tests: verdicts
+
+For every test that has failed. See [Test verdicts](classification.md) for the rules.
+
+| Metric | Type | Extra labels | Meaning |
+|---|---|---|---|
+| `testops_test_classification` | gauge | `class`, `test`, `pattern`, `reason` | Verdict of the test. Value is always `1`. `pattern` is `flaky`, `regression`, `fixed`, `environmental` or `ambiguous`; `reason` is a fixed code such as `same_revision_flip` or `active_regression`. One series per test: it is replaced when the verdict changes |
+| `testops_test_flakiness_score` | gauge | `class`, `test` | How flaky the test looks, from 0 (not flaky) to 1 (flaky) |
+
+The text explanation and the history behind each verdict are served by `GET /api/v1/tests`, not as labels.
+
 ## Pipeline stages
 
 | Metric | Type | Extra labels | Meaning |
@@ -85,6 +96,12 @@ histogram_quantile(0.95, sum by (le)(increase(testops_stage_duration_seconds_buc
 # Pass rate of each version in each environment
 sum by (version, environment)(increase(testops_tests_total{status="passed"}[7d]))
   / sum by (version, environment)(increase(testops_tests_total{status=~"passed|failed"}[7d]))
+
+# How many failing tests are in each verdict
+count by (pattern)(testops_test_classification)
+
+# The most flaky tests right now, and why
+topk(10, testops_test_flakiness_score) * on(jenkins_job, class, test) group_left(reason) testops_test_classification
 
 # Pipelines that stopped running
 time() - testops_last_build_timestamp_seconds > 3 * 86400

@@ -73,7 +73,7 @@ Each type dashboard has four sections: **health**, **flaky / failing / slow test
 | Section | Answers | Highlights |
 |---|---|---|
 | Health | Is this suite healthy? | Pass rate, green builds, build duration p50/p95 against a feedback-time target, last build of every job, stale pipelines |
-| Tests | What should we fix next? | **Top flaky tests**, **top failed tests**, failure ratio, **slowest tests**, failures over time |
+| Tests | What should we fix next? | **Verdict per test** (flaky, regression, fixed, environmental, ambiguous), **top flaky tests**, **top failed tests**, failure ratio, **slowest tests**, failures over time |
 | Pipeline stages | Where does the time go? | Stage duration (average, p95), breakdown of the last build, stage failure rate, queue time, build-duration heatmap |
 | Versions & environments | Where does it fail? | Pass rate by version/environment, **version × environment matrix**, top failing tests per version |
 
@@ -93,7 +93,7 @@ flowchart LR
 
 - **Pull model**: no plugin, no Jenkinsfile changes. The exporter polls the Jenkins API, counts each finished build **exactly once** and keeps cardinality bounded.
 - **Right metric types**: counters and histograms (so `increase()`, `rate()` and percentiles work over any window) instead of per-build gauges.
-- **Flaky detection**: a test that flips between pass and fail on the *same code revision* is flaky. Details in [Architecture](docs/architecture.md#flaky-test-detection).
+- **Test verdicts**: every test that has failed is classified as **flaky**, **regression**, **fixed**, **environmental** or **ambiguous**, with a flakiness score and an explanation, as metrics and as a JSON API. A test that flips between pass and fail on the *same code revision* is flaky. Details in [Test verdicts](docs/classification.md).
 - **Generic classification**: unit, integration, e2e, contract, performance... whatever your regex rules say.
 
 ## Documentation
@@ -102,6 +102,7 @@ flowchart LR
 |---|---|
 | [Tech stack explained](docs/tech-stack.md) | **Learn** Prometheus metric types, PromQL, Grafana provisioning and how they are used here |
 | [Architecture](docs/architecture.md) | Understand the design, the poll cycle, exactly-once counting, cardinality and trade-offs |
+| [Test verdicts](docs/classification.md) | Learn how a test is judged flaky, regression, fixed or environmental, and use the `/api/v1/tests` endpoint |
 | [Metrics reference](docs/metrics.md) | See every metric, label and a PromQL cookbook |
 | [Configuration](docs/configuration.md) | Map your jobs, parameters and test types |
 | [Dashboards](docs/dashboards.md) | Know what each panel answers, how types differ and how to add yours |

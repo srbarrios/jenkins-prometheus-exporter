@@ -32,13 +32,16 @@ type env struct {
 	cfg *config.Config
 }
 
-func newEnv(t *testing.T, state string) *env {
+func newEnv(t *testing.T, state string) *env { return newEnvYAML(t, state, "") }
+
+// newEnvYAML is newEnv with extra YAML appended to the configuration.
+func newEnvYAML(t *testing.T, state, extra string) *env {
 	t.Helper()
 	srv := fakejenkins.New()
 	srv.User, srv.Token = "bot", "tok"
 	hs := httptest.NewServer(srv)
 	t.Cleanup(hs.Close)
-	y := testConfig
+	y := testConfig + extra
 	y = strings.ReplaceAll(y, "%URL%", hs.URL)
 	y = strings.ReplaceAll(y, "%STATE%", state)
 	cfg, err := config.Parse([]byte(y))

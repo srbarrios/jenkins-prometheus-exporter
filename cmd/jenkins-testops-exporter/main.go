@@ -88,6 +88,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", promhttp.HandlerFor(col.Registry(), promhttp.HandlerOpts{EnableOpenMetrics: true}))
+	mux.Handle("/api/v1/tests", col.TestsHandler())
 	mux.HandleFunc("/-/healthy", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
 	mux.HandleFunc("/-/ready", func(w http.ResponseWriter, _ *http.Request) {
 		if !ready.Load() {
@@ -101,7 +102,7 @@ func main() {
 			http.NotFound(w, r)
 			return
 		}
-		fmt.Fprintf(w, "<html><body><h1>jenkins-testops-exporter %s</h1><a href=\"/metrics\">metrics</a></body></html>", version)
+		fmt.Fprintf(w, "<html><body><h1>jenkins-testops-exporter %s</h1><a href=\"/metrics\">metrics</a> · <a href=\"/api/v1/tests\">tests</a></body></html>", version)
 	})
 	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 

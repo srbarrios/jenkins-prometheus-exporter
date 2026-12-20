@@ -69,6 +69,19 @@ tests:
                                 # any:      any pass<->fail flip between builds
   # revision_param: GIT_COMMIT  # use a build parameter when the job has no Git data
 
+  # Verdict for every test that has failed: flaky, regression, fixed, environmental
+  # or ambiguous, with a score. On by default; every key below is optional.
+  # Needs collector.state_file for the histories to survive restarts.
+  classification:
+    enabled: true
+    # window: 50                    # builds of history kept per test
+    # fixed_after: 20               # passes in a row that count as healed
+    # regression_min_streak: 3      # failures in a row that make a regression
+    # flaky_min_flips: 3            # flips that make a test flaky without revision data
+    # cluster_max_streak: 6         # longest failure burst seen as a flaky cluster
+    # sporadic_max_rate: 0.3        # failure rate under which failures are "sporadic"
+    # environmental_min_builds: 10  # builds needed to call an always-failing test environmental
+
 stages:
   enabled: true                 # needs the Pipeline Stage View plugin
   exclude: ['^Declarative: ', '^Post Actions$']

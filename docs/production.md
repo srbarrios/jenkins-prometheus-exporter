@@ -63,14 +63,14 @@ A scrape interval at or below `poll_interval` is plenty; the data only changes w
 - Keep label values **bounded**. A `version` parameter with 20 releases per year is fine; a free-text parameter or a commit hash is not. If a label explodes, remove its mapping from `parameters`.
 - `tests.max_series` is your safety net. Watch `testops_exporter_dropped_series_total`: if it grows, either a suite is failing massively (fix that first) or you need a higher cap.
 - **API load**: one request per job per poll (the build list), plus two per *new* build (test report and stage view). Discovery walks the folder tree once per poll. Responses use Jenkins' `tree=` filtering. Raise `poll_interval` for very large installations and prefer `discovery.jobs` over walking the whole tree.
-- Memory: the exporter keeps, per job, the set of tests that failed in its last build, plus the tracked-test set (capped by `tests.max_series`).
+- Memory: the exporter keeps, per job, the set of tests that failed in its last build, plus the tracked-test set (capped by `tests.max_series`) and, for each tracked test, up to `tests.classification.window` (50) outcomes with their revision. With the default cap that is at most a few hundred thousand small entries; the state file stores them compactly.
 
 ## Security
 
 - Use a dedicated user with **Overall/Read** and **Job/Read** only, and an API token (never a password).
 - Pass the token through `${JENKINS_TOKEN}`, a secret manager or a Kubernetes secret, never commit it.
 - Keep `insecure_skip_verify` off; trust a private CA with `ca_file`.
-- The exporter exposes no write operations and `/metrics` has no authentication; restrict it at the network level or behind a reverse proxy.
+- The exporter exposes no write operations. `/metrics` and `/api/v1/tests` have no authentication; restrict them at the network level or behind a reverse proxy. The API shows test names, job names, labels and code revisions, which is the same information as the metrics plus the revisions.
 - Test and class names become label values, so do not put secrets in test names.
 
 ## Operating it
