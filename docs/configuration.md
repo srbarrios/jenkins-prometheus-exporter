@@ -1,0 +1,127 @@
+# Configuration
+
+The exporter reads one YAML file (`-config path`). Only `jenkins.url` is required. Unknown keys are rejected, so typos fail at start-up instead of being silently ignored. `${NAME}` is replaced by the environment variable `NAME` (only that form, so regexes ending in `$` are safe).
+
+Check a file without running anything:
+
+```bash
+jenkins-testops-exporter -config config.yaml -check-config
+# configuration OK: 3 rule(s), custom labels [browser environment project suite team version]
+```
+
+A complete, commented example lives in [`examples/config.yaml`](../examples/config.yaml).
+
+## The three-minute setup
+
+```yaml
+jenkins:
+  url: https://jenkins.example.com
+  user: qe-bot
+  token: ${JENKINS_TOKEN}
+
+rules:
+  - match: '(?i)e2e'
+    type: e2e
+    parameters: {VERSION: version, ENVIRONMENT: environment}
+  - match: '(?i)integration'
+    type: integration
+  - match: '(?i)unit'
+    type: unit
+```
+
+Every job that matches no rule is reported with `type="other"`. **Each distinct `type` gets its own Grafana dashboard** ([Dashboards](dashboards.md#adding-your-own-test-types)): generate the ones you use with `python3 hack/gen_dashboards.py --types unit,integration,e2e`.
+
+## `jenkins`
+
+| Key | Default | Description |
+|---|---|---|
+| `url` | required | Base URL of the controller |
+| `user`, `token` | none | Basic auth with a user and an [API token](https://www.jenkins.io/doc/book/system-administration/authenticating-scripted-clients/). The user only needs read permissions |
+| `timeout` | `30s` | Per request |
+| `ca_file` | none | PEM bundle for a private CA |
+| `insecure_skip_verify` | `false` | Disables TLS verification. Logged as a warning. Prefer `ca_file` |
+
+## `collector`
+
+| Key | Default | Description |
+|---|---|---|
+| `poll_interval` | `60s` | Time between polls |
+| `concurrency` | `4` | Jobs processed in parallel |
+| `max_builds_per_job` | `25` | How many recent builds are looked at per poll. Must be larger than the number of builds a job can finish between two polls |
+| `initial_backfill` | `10` | Builds ingested the first time a job is seen |
+| `state_file` | none | JSON file remembering counted builds. **Set it in production**; without it a restart counts up to `initial_backfill` builds again |
+
+## `discovery`
+
+| Key | Description |
+|---|---|
+| `include` | Regexes on the full job name. Empty = every job |
+| `exclude` | Regexes; win over `include` |
+| `jobs` | Explicit full names. If `include` is empty, **only** these jobs are polled and the Jenkins tree is not walked (fast, good for very large Jenkins) |
+
+Folders, organization folders and multibranch projects are walked automatically; a branch job is named `repo/branch`.
+
+## `rules`: what kind of tests is this job?
+
+Ordered list, **first match wins**.
+
+| Key | Description |
+|---|---|
+| `match` | Regex on the full job name. Named groups `(?P<name>...)` become labels |
+| `type` | Value of the `type` label |
+| `labels` | Static extra labels, e.g. `{team: payments}` |
+| `parameters` | Build parameter → label, e.g. `{VERSION: version, TARGET_ENV: environment}` |
+| `name` | Free text for humans |
+
+Label names must match `[a-zA-Z_][a-zA-Z0-9_]*` and cannot be `jenkins_job`, `job`, `instance`, `type`, `result`, `status`, `stage`, `class`, `test`, `build`, `revision`, `le` or `quantile`. The set of labels is the union over all rules, so choose them deliberately: **each distinct value multiplies the number of series** (a `version` label is fine; a commit hash is not).
+
+### Recipes
+
+```yaml
+# Pipelines named by convention: team-name/<type>-tests/<branch>
+- match: '^(?P<team>[^/]+)/(?P<type_hint>unit|integration|e2e)-tests/'
+  type: mixed          # `type` is static; use suites: below to split it
+```
+
+```yaml
+# One Jenkinsfile runs several test types; split them by JUnit class name
+suites:
+  - match: '\.integration\.'
+    type: integration
+  - match: '^e2e\.'
+    type: e2e
+```
+
+`suites` overrides the type for the **test-level** metrics (`testops_tests_total`, per-test series, slowest tests). Build and stage metrics keep the job's type.
+
+## `tests`
+
+| Key | Default | Description |
+|---|---|---|
+| `enabled` | `true` | Read JUnit reports. Turn off to export only builds and stages |
+| `top_slowest` | `20` | Slowest tests per job exported as gauges. `-1` disables |
+| `max_series` | `5000` | Maximum number of tests tracked individually. Beyond it, aggregates still count but per-test series are dropped (see `testops_exporter_dropped_series_total`) |
+| `flaky_mode` | `revision` | `revision`: only flips on the **same code revision** count. `any`: every pass↔fail flip |
+| `revision_param` | none | Build parameter used as revision when the build has no Git data, e.g. `GIT_COMMIT` |
+
+## `stages`
+
+| Key | Default | Description |
+|---|---|---|
+| `enabled` | `true` | Read pipeline stages (needs Pipeline Stage View) |
+| `exclude` | none | Regexes of stage names to ignore, e.g. `^Declarative: ` |
+
+## `buckets`
+
+Histogram bucket upper bounds in **seconds** for `build`, `stage` and `queue`. Percentiles are estimated from buckets, so put boundaries where your durations live (and around any SLO such as "feedback in under 10 minutes = 600").
+
+## Command line
+
+| Flag | Description |
+|---|---|
+| `-config` | Path to the YAML (default `config.yaml`) |
+| `-check-config` | Validate, print the label schema and exit |
+| `-log.level` | `debug`, `info`, `warn`, `error` |
+| `-version` | Print the version |
+
+Endpoints: `/metrics` (Prometheus and OpenMetrics), `/-/healthy`, `/-/ready` (ready after the first poll).
