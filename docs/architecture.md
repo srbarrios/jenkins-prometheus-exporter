@@ -86,7 +86,7 @@ Each job remembers `LastBuild`, the highest build number already counted. A buil
 
 The newest build also refreshes the **"last build" gauges** (`testops_last_build_*`, slowest tests, stage breakdown). These are *replaced* on every new build (the old series are deleted first) so they never accumulate.
 
-## Test classification: the generic part
+## Job classification: the generic part
 
 The exporter has no opinion about what your tests are called. You tell it, with ordered regex rules on the **full job name** (`folder/subfolder/job`):
 
@@ -111,6 +111,20 @@ A test is **flaky** when it gives different results for the *same code*. The exp
 | #4 | `def` | pass | flip, but the code changed → treated as a fix, **not counted** |
 
 The revision comes from the Git plugin data of the build (or a build parameter, `tests.revision_param`). `tests.flaky_mode: any` counts every flip, useful for jobs without SCM data. **Limitation:** a test that is flaky but never re-run on the same revision cannot be proven flaky; retries inside one build (for example `rerunFailingTestsCount`) are not visible in Jenkins' report.
+
+## Test verdicts
+
+The counter above says *how often* a test flipped. The **verdict** says *what is wrong with it*: flaky, regression, fixed, environmental, or ambiguous, with a score and an explanation. It is computed after every build by `internal/classify`, a pure package (a list of outcomes in, a verdict out) with no knowledge of Jenkins or Prometheus.
+
+```mermaid
+flowchart LR
+    R[Test report<br/>of a new build] --> H["History per test<br/>(pass/fail + revision,<br/>last N builds)"]
+    H --> C["classify.Classify<br/>(ordered rules)"]
+    C --> M["/metrics<br/>test_classification<br/>test_flakiness_score"]
+    C --> A["/api/v1/tests<br/>verdict + explanation + history"]
+```
+
+Why a separate JSON endpoint: the explanation is free text and the history is a list, and neither belongs in Prometheus labels (unbounded values would break the cardinality budget). Metrics carry the bounded part (`pattern`, `reason` code, score) for dashboards and alerts; the API carries the rest. Details and every rule in [Test verdicts](classification.md).
 
 ## Cardinality budget
 

@@ -103,6 +103,24 @@ suites:
 | `max_series` | `5000` | Maximum number of tests tracked individually. Beyond it, aggregates still count but per-test series are dropped (see `testops_exporter_dropped_series_total`) |
 | `flaky_mode` | `revision` | `revision`: only flips on the **same code revision** count. `any`: every pass↔fail flip |
 | `revision_param` | none | Build parameter used as revision when the build has no Git data, e.g. `GIT_COMMIT` |
+| `classification` | on | Verdict (flaky, regression, fixed, environmental, ambiguous) for every test that has failed. See below |
+
+### `tests.classification`
+
+Every test that has failed gets a [verdict](classification.md) after each build, from its recent history. Thresholds are in builds.
+
+| Key | Default | Description |
+|---|---|---|
+| `enabled` | `true` | Publish verdicts (metrics and `/api/v1/tests`) |
+| `window` | `50` | Builds of history kept per test (5 to 500) |
+| `fixed_after` | `20` | Passes in a row after which old failures count as healed |
+| `regression_min_streak` | `3` | Failures in a row that make a regression |
+| `flaky_min_flips` | `3` | Pass/fail flips that make a test flaky when revisions are unknown |
+| `cluster_max_streak` | `6` | Longest burst of failures still treated as a flaky cluster |
+| `sporadic_max_rate` | `0.3` | Failure rate under which isolated failures are "sporadic" |
+| `environmental_min_builds` | `10` | Builds a test must have failed in every one to be "environmental" |
+
+`fixed_after` and `environmental_min_builds` cannot exceed `window`. Set `collector.state_file` so histories survive restarts.
 
 ## `stages`
 
