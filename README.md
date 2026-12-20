@@ -55,9 +55,9 @@ rules:                                    # first match wins
 ```
 
 ```bash
-docker build -t jenkins-testops-exporter .
 docker run -d -p 9118:9118 -e JENKINS_TOKEN=... \
-  -v $PWD/config.yaml:/etc/jenkins-testops-exporter/config.yaml:ro jenkins-testops-exporter
+  -v $PWD/config.yaml:/etc/jenkins-testops-exporter/config.yaml:ro \
+  ghcr.io/srbarrios/jenkins-testops-exporter:v0.2.0
 ```
 
 Then add the scrape target to Prometheus and import the JSON files from [`dashboards/`](dashboards) into Grafana. Requirements on the Jenkins side: pipelines that publish JUnit results, and the *Pipeline Stage View* plugin for stage timings. Full guide: [Configuration](docs/configuration.md) · [Running it for real](docs/production.md).

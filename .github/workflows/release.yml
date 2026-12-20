@@ -60,9 +60,6 @@ jobs:
             # v-prefixed like the git tag and like most Prometheus exporters (v0.2.0)
             type=semver,pattern=v{{version}}
             type=semver,pattern=v{{major}}.{{minor}}
-            # same images without the "v" (0.2.0), kept for people already using them
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
       - uses: docker/build-push-action@v6
         with:
           context: .
