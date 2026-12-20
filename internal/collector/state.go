@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+
+	"github.com/srbarrios/jenkins-testops-exporter/internal/classify"
 )
 
 const keySep = "\x1f"
@@ -22,6 +24,12 @@ type jobState struct {
 	failed     map[string]struct{}
 	hasReport  bool // a previous test report exists (needed to detect flips)
 	gaugeBuild int  // build number the "last build" gauges currently describe
+
+	// Classification input. mu guards hist, which the HTTP API reads while a
+	// poll may be writing it; reports is only touched by the job's goroutine.
+	mu      sync.RWMutex
+	hist    map[string]*testHist
+	reports int // builds with a test report that were counted
 }
 
 type persistedJob struct {
@@ -29,6 +37,20 @@ type persistedJob struct {
 	Revision  string   `json:"revision,omitempty"`
 	Failed    []string `json:"failed,omitempty"`
 	HasReport bool     `json:"has_report,omitempty"`
+
+	Reports int                      `json:"reports,omitempty"`
+	Revs    []string                 `json:"revs,omitempty"` // revision table referenced by Hist
+	Hist    map[string]persistedHist `json:"hist,omitempty"`
+}
+
+// persistedHist stores a history compactly: "PPFP" for the outcomes and, per
+// outcome, an index into the job's revision table (-1 when unknown).
+type persistedHist struct {
+	Type   string            `json:"type,omitempty"`
+	Labels map[string]string `json:"labels,omitempty"`
+	Out    string            `json:"out"`
+	Rev    []int             `json:"rev,omitempty"`
+	Seen   int               `json:"seen,omitempty"`
 }
 
 type persisted struct {
@@ -63,7 +85,18 @@ func newState(path string) (*State, error) {
 		return nil, fmt.Errorf("parse state %s: %w", path, err)
 	}
 	for name, pj := range p.Jobs {
-		js := &jobState{LastBuild: pj.LastBuild, Revision: pj.Revision, hasReport: pj.HasReport, failed: map[string]struct{}{}}
+		js := &jobState{LastBuild: pj.LastBuild, Revision: pj.Revision, hasReport: pj.HasReport, failed: map[string]struct{}{},
+			hist: map[string]*testHist{}, reports: pj.Reports}
+		for key, ph := range pj.Hist {
+			th := &testHist{Type: ph.Type, Labels: ph.Labels, Seen: ph.Seen, Out: make([]classify.Outcome, len(ph.Out))}
+			for i, c := range ph.Out {
+				th.Out[i].Fail = c == 'F'
+				if i < len(ph.Rev) && ph.Rev[i] >= 0 && ph.Rev[i] < len(pj.Revs) {
+					th.Out[i].Rev = pj.Revs[ph.Rev[i]]
+				}
+			}
+			js.hist[key] = th
+		}
 		for _, k := range pj.Failed {
 			js.failed[k] = struct{}{}
 		}
@@ -80,7 +113,7 @@ func (s *State) job(name string) *jobState {
 	defer s.mu.Unlock()
 	js, ok := s.jobs[name]
 	if !ok {
-		js = &jobState{failed: map[string]struct{}{}}
+		js = &jobState{failed: map[string]struct{}{}, hist: map[string]*testHist{}}
 		s.jobs[name] = js
 	}
 	return js
@@ -115,7 +148,36 @@ func (s *State) save() error {
 	s.mu.Lock()
 	p := persisted{Jobs: map[string]persistedJob{}}
 	for name, js := range s.jobs {
-		pj := persistedJob{LastBuild: js.LastBuild, Revision: js.Revision, HasReport: js.hasReport}
+		pj := persistedJob{LastBuild: js.LastBuild, Revision: js.Revision, HasReport: js.hasReport, Reports: js.reports}
+		js.mu.RLock()
+		if len(js.hist) > 0 {
+			pj.Hist = make(map[string]persistedHist, len(js.hist))
+			revIdx := map[string]int{}
+			for key, th := range js.hist {
+				ph := persistedHist{Type: th.Type, Labels: th.Labels, Seen: th.Seen, Out: historyString(th.Out)}
+				known := false
+				idx := make([]int, len(th.Out))
+				for i, o := range th.Out {
+					idx[i] = -1
+					if o.Rev == "" {
+						continue
+					}
+					known = true
+					n, ok := revIdx[o.Rev]
+					if !ok {
+						n = len(pj.Revs)
+						revIdx[o.Rev] = n
+						pj.Revs = append(pj.Revs, o.Rev)
+					}
+					idx[i] = n
+				}
+				if known {
+					ph.Rev = idx
+				}
+				pj.Hist[key] = ph
+			}
+		}
+		js.mu.RUnlock()
 		for k := range js.failed {
 			pj.Failed = append(pj.Failed, k)
 		}

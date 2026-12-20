@@ -39,6 +39,8 @@ type Metrics struct {
 	TestRuns     *prometheus.CounterVec
 	TestFlaky    *prometheus.CounterVec
 	TestDuration *prometheus.GaugeVec
+	TestClass    *prometheus.GaugeVec
+	TestScore    *prometheus.GaugeVec
 
 	// Stage level.
 	StageDuration     *prometheus.HistogramVec
@@ -98,6 +100,9 @@ func newMetrics(cfg *config.Config, version string) *Metrics {
 	m.TestRuns = cv("test_runs_total", "Executions per test case, counted since the test first failed (denominator for failure ratio).", with("class", "test"))
 	m.TestFlaky = cv("test_flaky_transitions_total", "Pass/fail flips of a test between consecutive builds of the same code revision.", with("class", "test"))
 	m.TestDuration = gv("test_duration_seconds", "Duration of the slowest tests of the last completed build.", with("class", "test"))
+
+	m.TestClass = gv("test_classification", "Verdict for every test that has failed, from the rules in docs/classification.md. Value is always 1; pattern (flaky, regression, fixed, environmental, ambiguous) and reason are labels.", with("class", "test", "pattern", "reason"))
+	m.TestScore = gv("test_flakiness_score", "How flaky a test looks, from 0 (not flaky) to 1 (flaky), for every test that has failed.", with("class", "test"))
 
 	m.StageDuration = hv("stage_duration_seconds", "Duration of pipeline stages (time waiting for input excluded).", cfg.Buckets.Stage, with("stage"))
 	m.StageRuns = cv("stage_runs_total", "Pipeline stage executions, by result.", with("stage", "result"))
@@ -168,4 +173,6 @@ func (m *Metrics) resetJobSnapshots(job string) {
 func (m *Metrics) forgetJob(job string) {
 	m.resetJobSnapshots(job)
 	m.BuildsRunning.DeletePartialMatch(prometheus.Labels{"jenkins_job": job})
+	m.TestClass.DeletePartialMatch(prometheus.Labels{"jenkins_job": job})
+	m.TestScore.DeletePartialMatch(prometheus.Labels{"jenkins_job": job})
 }
