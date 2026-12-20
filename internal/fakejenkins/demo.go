@@ -22,6 +22,9 @@ type demoTest struct {
 	base        float64 // typical duration in seconds
 	flakyP      float64 // independent failure probability per run
 	brokenLeft  int     // builds the test keeps failing (regression)
+	// quarantined tests fail in every build but, as with a pipeline that sets
+	// skipMarkingBuildUnstable, they do not change the result of the build.
+	quarantined bool
 }
 
 type demoJob struct {
@@ -47,6 +50,10 @@ func NewDemo(srv *Server, seed int64) *Demo {
 		[]string{"Checkout", "Provision environment", "E2E tests", "Collect artifacts", "Teardown"}, []float64{6, 240, 1500, 60, 45}, []string{"5.0.1", "5.1.0", "5.2.0-rc1"}, []string{"staging", "qa"}, []string{"chromium", "firefox"})
 	d.add("platform/api-contract/main", "contract.v2", []string{"Orders", "Customers", "Catalog", "Billing"}, 6, 0.4,
 		[]string{"Checkout", "Build", "Contract tests"}, []float64{5, 45, 60}, []string{"2.3.0", "2.4.0"}, []string{"ci"}, nil)
+	// A known-broken test kept in the suites of two jobs: it always fails.
+	for _, j := range d.jobs[1:3] {
+		j.tests = append(j.tests, &demoTest{class: j.tests[0].class[:len(j.tests[0].class)-len("Test")] + "LegacyTest", name: "testLegacyExport", base: 3, quarantined: true})
+	}
 	return d
 }
 
@@ -128,7 +135,9 @@ func (d *Demo) build(j *demoJob, at time.Time) {
 		if isTests {
 			for _, t := range j.tests {
 				c := Case{ClassName: t.class, Name: t.name, Status: "PASSED", Duration: d.lognorm(t.base)}
-				if t.brokenLeft > 0 || d.rnd.Float64() < t.flakyP {
+				if t.quarantined {
+					c.Status = "FAILED"
+				} else if t.brokenLeft > 0 || d.rnd.Float64() < t.flakyP {
 					c.Status = "FAILED"
 					failed++
 				} else if d.rnd.Float64() < 0.004 {

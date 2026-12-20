@@ -2020,6 +2020,265 @@
       }
     },
     {
+      "type": "bargauge",
+      "title": "Tests by verdict",
+      "description": "How many failing tests fall in each verdict. flaky: different results for the same code. regression: broken now, in a row. fixed: healthy again. environmental: fails every time (dead test or broken environment). ambiguous: the rules cannot tell yet.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count by (pattern)(testops_test_classification{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"})",
+          "legendFormat": "{{pattern}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "flaky"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "regression"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "environmental"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "fixed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ambiguous"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "displayMode": "basic",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "h": 11,
+        "w": 8,
+        "x": 0,
+        "y": 79
+      },
+      "id": 31,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
+      "type": "table",
+      "title": "What is wrong with each test?",
+      "description": "The exporter classifies every test that has failed from its recent builds (docs/classification.md). Flakiness score: 0 = not flaky, 1 = flaky. The full explanation is served by /api/v1/tests.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(30, max by (jenkins_job, class, test, pattern, reason)(testops_test_classification{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}) * on(jenkins_job, class, test) group_left() max by (jenkins_job, class, test)(testops_test_flakiness_score{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "decimals": 2,
+          "min": 0,
+          "max": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verdict"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "flaky": {
+                        "color": "orange",
+                        "index": 0
+                      },
+                      "regression": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "environmental": {
+                        "color": "dark-red",
+                        "index": 2
+                      },
+                      "fixed": {
+                        "color": "green",
+                        "index": 3
+                      },
+                      "ambiguous": {
+                        "color": "blue",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Flakiness score",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "type": true
+            },
+            "renameByName": {
+              "jenkins_job": "Job",
+              "class": "Class / suite",
+              "test": "Test",
+              "pattern": "Verdict",
+              "reason": "Why",
+              "Value": "Flakiness score"
+            },
+            "indexByName": {
+              "jenkins_job": 0,
+              "class": 1,
+              "test": 2,
+              "pattern": 3,
+              "reason": 4,
+              "Value": 5
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "h": 11,
+        "w": 16,
+        "x": 8,
+        "y": 79
+      },
+      "id": 32,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
       "type": "table",
       "title": "Top 20 flaky tests",
       "description": "Counts pass/fail flips between consecutive builds of the same revision (re-runs). Same code, different outcome = flaky.",
@@ -2089,9 +2348,9 @@
         "h": 10,
         "w": 14,
         "x": 0,
-        "y": 79
+        "y": 90
       },
-      "id": 31,
+      "id": 33,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2141,9 +2400,9 @@
         "h": 10,
         "w": 10,
         "x": 14,
-        "y": 79
+        "y": 90
       },
-      "id": 32,
+      "id": 34,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2219,9 +2478,9 @@
         "h": 10,
         "w": 14,
         "x": 0,
-        "y": 89
+        "y": 100
       },
-      "id": 33,
+      "id": 35,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2271,9 +2530,9 @@
         "h": 10,
         "w": 10,
         "x": 14,
-        "y": 89
+        "y": 100
       },
-      "id": 34,
+      "id": 36,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2391,9 +2650,9 @@
         "h": 9,
         "w": 14,
         "x": 0,
-        "y": 99
+        "y": 110
       },
-      "id": 35,
+      "id": 37,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2445,9 +2704,9 @@
         "h": 9,
         "w": 10,
         "x": 14,
-        "y": 99
+        "y": 110
       },
-      "id": 36,
+      "id": 38,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2570,9 +2829,9 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 108
+        "y": 119
       },
-      "id": 37,
+      "id": 39,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2581,13 +2840,13 @@
     {
       "type": "row",
       "title": "Versions and environments: where does it fail?",
-      "id": 38,
+      "id": 40,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 118
+        "y": 129
       },
       "panels": []
     },
@@ -2647,9 +2906,9 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 119
+        "y": 130
       },
-      "id": 39,
+      "id": 41,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2711,9 +2970,9 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 119
+        "y": 130
       },
-      "id": 40,
+      "id": 42,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2775,9 +3034,9 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 119
+        "y": 130
       },
-      "id": 41,
+      "id": 43,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2875,9 +3134,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 127
+        "y": 138
       },
-      "id": 42,
+      "id": 44,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2929,9 +3188,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 127
+        "y": 138
       },
-      "id": 43,
+      "id": 45,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2981,9 +3240,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 136
+        "y": 147
       },
-      "id": 44,
+      "id": 46,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3033,9 +3292,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 136
+        "y": 147
       },
-      "id": 45,
+      "id": 47,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3113,9 +3372,9 @@
         "h": 10,
         "w": 14,
         "x": 0,
-        "y": 144
+        "y": 155
       },
-      "id": 46,
+      "id": 48,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3230,9 +3489,9 @@
         "h": 10,
         "w": 10,
         "x": 14,
-        "y": 144
+        "y": 155
       },
-      "id": 47,
+      "id": 49,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3282,9 +3541,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 154
+        "y": 165
       },
-      "id": 48,
+      "id": 50,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3334,9 +3593,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 154
+        "y": 165
       },
-      "id": 49,
+      "id": 51,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
