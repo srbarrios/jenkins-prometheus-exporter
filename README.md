@@ -1,48 +1,131 @@
-# Jenkins Metrics exporter
+# jenkins-testops-exporter
 
-Jenkins Metrics exporter aims to extract metrics like build results, pipeline status and test information from Jenkins via http native API and expose them in Prometheus format.
+**TestOps metrics for Jenkins pipelines.** Find your flakiest, slowest and most-failing tests, see where pipeline time goes, and know which product versions and environments are healthy, with **one Grafana dashboard per type of test** (unit, integration, e2e...). Built on Prometheus and Grafana; try it in one command.
 
-## Metrics
+![Tour of the dashboards](docs/media/tour.gif)
 
+<p align="center">
+  <a href="docs/media/tour.mp4">▶ Watch the full tour (video)</a> ·
+  <a href="docs/architecture.md">Architecture</a> ·
+  <a href="docs/tech-stack.md">Learn the tech stack</a> ·
+  <a href="docs/metrics.md">Metrics</a> ·
+  <a href="docs/configuration.md">Configuration</a>
+</p>
+
+## Why
+
+Jenkins already tells you *whether a build passed*. A QE or SDET team needs to know much more:
+
+- Which tests fail **for no reason** (flaky) and eat the team's time?
+- Which tests are the **slowest**, and which pipeline stage dominates the feedback time?
+- Did version `5.1` get **less reliable** than `5.0`? Is `qa` flakier than `staging`?
+- Is the **unit** suite healthy but the **e2e** suite rotting?
+
+This exporter reads that information from Jenkins (JUnit reports, pipeline stages, build parameters) and publishes it as standard Prometheus metrics, with ready-made dashboards and alerts. **It is generic:** you describe your test types and labels with a few regex rules, so it fits any naming convention, and nothing has to change in your pipelines.
+
+## Try it in 2 minutes (no Jenkins needed)
+
+A simulated Jenkins generates realistic builds so you can explore everything first.
+
+```bash
+git clone https://github.com/srbarrios/jenkins-prometheus-exporter
+cd jenkins-prometheus-exporter
+docker compose -f deploy/docker-compose.yml up --build
 ```
-# HELP jenkins_build_pipeline_duration_seconds Duration of each pipeline stage in seconds
-# HELP jenkins_build_success 0 if build has failed, 1 if succeeded
-# HELP jenkins_build_test_case_failure_age Age of the failed tests in this build
-# HELP jenkins_build_test_count Number of failed tests in the build
-# HELP jenkins_build_timestamp Timestamp of the build
-# HELP jenkins_running_build 1 if there is a build running, 0 otherwise
-# HELP jenkins_running_build_elapsed_time elapsed time of the current (running) build
-# HELP jenkins_running_build_pipeline_status 0 if pipeline stage has failed, 1 if succeeded
+
+Open **http://localhost:3000**. Give it 5–10 minutes: counters only show growth after the first scrape, so the charts fill in as builds arrive.
+
+## Use it with your Jenkins
+
+```yaml
+# config.yaml
+jenkins:
+  url: https://jenkins.example.com
+  user: qe-bot
+  token: ${JENKINS_TOKEN}
+
+rules:                                    # first match wins
+  - match: '(?i)e2e'                      # regex on the full job name
+    type: e2e
+    parameters: {VERSION: version, ENVIRONMENT: environment}   # build parameters -> labels
+  - match: '(?i)integration'
+    type: integration
+  - match: '(?i)unit'
+    type: unit
 ```
 
-## Building and running
-
-Prerequisites:
-
-- Go compiler
-- Configure your Jenkins settings in the `config.toml` file.
-
-Building:
-
-```
-git clone https://github.com/cavalheiro/jenkins-metrics.git
-cd jenkins-metrics
-go build .
+```bash
+docker build -t jenkins-testops-exporter .
+docker run -d -p 9118:9118 -e JENKINS_TOKEN=... \
+  -v $PWD/config.yaml:/etc/jenkins-testops-exporter/config.yaml:ro jenkins-testops-exporter
 ```
 
-Running:
+Then add the scrape target to Prometheus and import the JSON files from [`dashboards/`](dashboards) into Grafana. Requirements on the Jenkins side: pipelines that publish JUnit results, and the *Pipeline Stage View* plugin for stage timings. Full guide: [Configuration](docs/configuration.md) · [Running it for real](docs/production.md).
 
-`./jenkins-metrics -h` 
+## One dashboard per test type
 
-### Running as Docker container
+Unit, integration and e2e suites run on different schedules and are reviewed by different people, so they are never mixed. Every type gets a complete dashboard that only shows that type; a **Home** page summarises them and links to each.
 
-Building the container:
+![Home](docs/img/home.png)
 
-`docker build -t jenkins-metrics .`
+Each type dashboard has four sections: **health**, **flaky / failing / slow tests**, **pipeline stages** and **versions & environments**. The order and the thresholds follow the nature of the type: integration puts stage timings first (environment start-up), e2e puts flaky tests first and adds browsers. Your own types (`performance`, `smoke`...) are one command away: `python3 hack/gen_dashboards.py --types unit,e2e,performance`.
 
-Running the container:
+| Section | Answers | Highlights |
+|---|---|---|
+| Health | Is this suite healthy? | Pass rate, green builds, build duration p50/p95 against a feedback-time target, last build of every job, stale pipelines |
+| Tests | What should we fix next? | **Top flaky tests**, **top failed tests**, failure ratio, **slowest tests**, failures over time |
+| Pipeline stages | Where does the time go? | Stage duration (average, p95), breakdown of the last build, stage failure rate, queue time, build-duration heatmap |
+| Versions & environments | Where does it fail? | Pass rate by version/environment, **version × environment matrix**, top failing tests per version |
 
-`docker run -d --name jenkins-metrics -p 9118:9118 -v <local-config-dir>:/go/etc jenkins-metrics`
+![E2E tests: flaky, failing and slow](docs/img/e2e-tests.png)
 
-Note: Create a local config dir <local-config-dir> and copy your config file (config.toml) there.
+Plus [Prometheus alert rules](alerts/testops.rules.yml): low pass rate, failed last build, flaky or repeatedly failing tests, stale pipelines, duration and stage regressions, exporter health. More in [Dashboards](docs/dashboards.md).
 
+## How it works
+
+```mermaid
+flowchart LR
+    J[("Jenkins<br/>JUnit · stages · params")] -- "REST/JSON, read-only" --> E["jenkins-testops-exporter<br/>(Go)"]
+    E -- "/metrics<br/>OpenMetrics" --> P["Prometheus"]
+    P --> G["Grafana<br/>1 dashboard per test type"]
+    P --> A["Alert rules"]
+```
+
+- **Pull model**: no plugin, no Jenkinsfile changes. The exporter polls the Jenkins API, counts each finished build **exactly once** and keeps cardinality bounded.
+- **Right metric types**: counters and histograms (so `increase()`, `rate()` and percentiles work over any window) instead of per-build gauges.
+- **Flaky detection**: a test that flips between pass and fail on the *same code revision* is flaky. Details in [Architecture](docs/architecture.md#flaky-test-detection).
+- **Generic classification**: unit, integration, e2e, contract, performance... whatever your regex rules say.
+
+## Documentation
+
+| Read this | If you want to |
+|---|---|
+| [Tech stack explained](docs/tech-stack.md) | **Learn** Prometheus metric types, PromQL, Grafana provisioning and how they are used here |
+| [Architecture](docs/architecture.md) | Understand the design, the poll cycle, exactly-once counting, cardinality and trade-offs |
+| [Metrics reference](docs/metrics.md) | See every metric, label and a PromQL cookbook |
+| [Configuration](docs/configuration.md) | Map your jobs, parameters and test types |
+| [Dashboards](docs/dashboards.md) | Know what each panel answers, how types differ and how to add yours |
+| [Running it for real](docs/production.md) | Deploy, secure, size and troubleshoot it |
+| [Development guide](docs/development.md) | Run tests, extend it, validate against a real Jenkins, regenerate dashboards and screenshots |
+
+## What this project demonstrates
+
+Built as an end-to-end observability and quality-engineering piece:
+
+- **Design**: a metric model for TestOps (counters, histograms, bounded cardinality), exactly-once ingestion, flaky-test heuristics.
+- **Go**: concurrent poller, `context`, `log/slog`, official Prometheus client, table-driven and HTTP-level tests with `-race`.
+- **Observability stack**: Prometheus (OpenMetrics, alert rules checked with `promtool`), Grafana dashboards generated as code with provisioning.
+- **Delivery**: ~11 MB distroless container, Compose demo, GitHub Actions CI.
+- **Testability**: a fake Jenkins that serves the same API (unit tests and self-contained demo) plus a reproducible run against a real Jenkins; screenshots and video generated automatically by scripts.
+
+## Project status
+
+Tested with unit tests against a simulated Jenkins and verified once against a real Jenkins 2.541.3 with the JUnit and Pipeline Stage View plugins ([how to repeat it](docs/development.md#validation-against-a-real-jenkins)). It has not run against a large production installation yet, and metric names may still change before a 1.0. Known limits are listed in [Running it for real](docs/production.md#known-limits).
+
+## Origins
+
+This repository started as a small exporter that published per-build gauges (`jenkins_build_*`), itself derived from [cavalheiro/jenkins-metrics](https://github.com/cavalheiro/jenkins-metrics). It was rewritten from scratch with a different goal (test quality instead of build bookkeeping), a new metric model and no backwards compatibility; the [mapping from the old metrics](docs/metrics.md#coming-from-the-previous-exporter) is documented.
+
+## License
+
+See [LICENSE](LICENSE).

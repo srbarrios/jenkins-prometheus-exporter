@@ -1,0 +1,109 @@
+# Prometheus alerting rules for jenkins-testops-exporter.
+# Thresholds are starting points: tune them to how often your pipelines run.
+#   promtool check rules alerts/testops.rules.yml
+groups:
+  - name: testops-quality
+    rules:
+      - alert: TestPassRateLow
+        expr: |
+          sum by (jenkins_job, type) (increase(testops_tests_total{status="passed"}[1d]))
+            /
+          sum by (jenkins_job, type) (increase(testops_tests_total{status=~"passed|failed"}[1d]))
+          < 0.90
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Test pass rate below 90% in {{ $labels.jenkins_job }} ({{ $labels.type }})"
+          description: "Pass rate over the last 24h is {{ $value | humanizePercentage }}."
+
+      - alert: LastBuildFailed
+        expr: testops_last_build_info{result=~"failure|aborted"} == 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Last build of {{ $labels.jenkins_job }} is {{ $labels.result }} (#{{ $labels.build }})"
+          description: "The build did not run its tests to completion; this is usually infrastructure, not a product bug."
+
+      - alert: FlakyTestDetected
+        expr: |
+          sum by (jenkins_job, class, test) (increase(testops_test_flaky_transitions_total[7d])) >= 3
+        for: 5m
+        labels: {severity: info}
+        annotations:
+          summary: "Flaky test {{ $labels.class }}.{{ $labels.test }} in {{ $labels.jenkins_job }}"
+          description: "It flipped between pass and fail {{ $value }} times in 7 days on unchanged code. Fix or quarantine it."
+
+      - alert: TestFailingRepeatedly
+        expr: |
+          (
+            sum by (jenkins_job, class, test) (increase(testops_test_failures_total[3d]))
+              /
+            sum by (jenkins_job, class, test) (increase(testops_test_runs_total[3d]))
+            > 0.5
+          )
+          and
+          sum by (jenkins_job, class, test) (increase(testops_test_runs_total[3d])) >= 5
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.class }}.{{ $labels.test }} fails most of the time in {{ $labels.jenkins_job }}"
+          description: "More than half of its executions of the last 3 days failed: probably a real regression or a dead test."
+
+  - name: testops-pipelines
+    rules:
+      - alert: PipelineStale
+        expr: time() - testops_last_build_timestamp_seconds > 3 * 86400
+        for: 1h
+        labels: {severity: info}
+        annotations:
+          summary: "{{ $labels.jenkins_job }} has not run for more than 3 days"
+          description: "A test suite that does not run does not protect anything."
+
+      - alert: BuildDurationRegression
+        expr: |
+          histogram_quantile(0.95, sum by (le, jenkins_job) (increase(testops_build_duration_seconds_bucket[1d])))
+            >
+          1.5 * histogram_quantile(0.95, sum by (le, jenkins_job) (increase(testops_build_duration_seconds_bucket[7d] offset 1d)))
+        for: 1h
+        labels: {severity: info}
+        annotations:
+          summary: "Build duration p95 of {{ $labels.jenkins_job }} is 50% above its weekly baseline"
+
+      - alert: StageSlowdown
+        expr: |
+          (
+            sum by (jenkins_job, stage) (increase(testops_stage_duration_seconds_sum[1d]))
+              / sum by (jenkins_job, stage) (increase(testops_stage_duration_seconds_count[1d]))
+          )
+          >
+          1.5 * (
+            sum by (jenkins_job, stage) (increase(testops_stage_duration_seconds_sum[7d] offset 1d))
+              / sum by (jenkins_job, stage) (increase(testops_stage_duration_seconds_count[7d] offset 1d))
+          )
+        for: 1h
+        labels: {severity: info}
+        annotations:
+          summary: "Stage '{{ $labels.stage }}' of {{ $labels.jenkins_job }} became 50% slower"
+
+  - name: testops-exporter
+    rules:
+      - alert: TestOpsExporterPollFailing
+        expr: testops_exporter_last_poll_success == 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "The exporter cannot read Jenkins correctly"
+          description: "Check the exporter logs: credentials, network or Jenkins availability."
+
+      - alert: TestOpsExporterStuck
+        expr: time() - testops_exporter_last_poll_timestamp_seconds > 900
+        labels: {severity: warning}
+        annotations:
+          summary: "The exporter has not finished a poll for 15 minutes"
+
+      - alert: TestOpsSeriesDropped
+        expr: increase(testops_exporter_dropped_series_total[1h]) > 0
+        labels: {severity: info}
+        annotations:
+          summary: "Per-test series are being dropped"
+          description: "Raise tests.max_series or fix the tests that fail massively."

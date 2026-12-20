@@ -1,0 +1,27 @@
+# Exporter configuration for the docker compose demo (see examples/config.yaml
+# for every option, explained).
+jenkins:
+  url: http://fake-jenkins:8080
+
+collector:
+  poll_interval: 15s
+  max_builds_per_job: 150
+  initial_backfill: 5
+
+rules:
+  - name: e2e
+    match: '^(?P<project>[^/]+)/e2e/'
+    type: e2e
+    parameters: {VERSION: version, ENVIRONMENT: environment, BROWSER: browser}
+  - name: integration
+    match: '^(?P<project>[^/]+)/integration/'
+    type: integration
+    parameters: {VERSION: version, ENVIRONMENT: environment}
+  - name: unit
+    match: '^(?P<project>[^/]+)/unit/'
+    type: unit
+    parameters: {VERSION: version, ENVIRONMENT: environment}
+  - name: contract
+    match: '^(?P<project>[^/]+)/api-contract/'
+    type: contract
+    parameters: {VERSION: version, ENVIRONMENT: environment}

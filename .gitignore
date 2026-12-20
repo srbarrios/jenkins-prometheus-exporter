@@ -1,19 +1,12 @@
-# Binaries for programs and plugins
-jenkins-metrics
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-
-# Test binary, built with `go test -c`
+# Build output and local files
+bin/
 *.test
+/state.json
+/config.yaml
+/.env
 
-# Output of the go coverage tool, specifically when used with LiteIDE
-*.out
+# Generated while capturing screenshots
+docs/media/.tmp/
+docs/media/tour.webm
 
-# Hidden editor/IDE folders
-.vscode
-
-# Dependency directories (remove the comment below to include it)
-# vendor/
+.DS_Store

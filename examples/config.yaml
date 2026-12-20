@@ -1,0 +1,80 @@
+# jenkins-testops-exporter: fully documented example.
+# Everything except jenkins.url is optional. ${VAR} is replaced with the
+# environment variable VAR, so secrets never have to live in this file.
+
+listen: ":9118"
+
+jenkins:
+  url: https://jenkins.example.com
+  user: qe-bot                  # a user with Overall/Read and Job/Read is enough
+  token: ${JENKINS_TOKEN}       # API token (User > Configure > API Token)
+  timeout: 30s
+  # insecure_skip_verify: false # leave off; prefer ca_file for private CAs
+  # ca_file: /etc/ssl/corp-ca.pem
+
+collector:
+  poll_interval: 60s
+  concurrency: 4                # jobs polled in parallel
+  max_builds_per_job: 25        # look-back window per poll
+  initial_backfill: 10          # builds ingested the first time a job is seen
+  state_file: /var/lib/jenkins-testops-exporter/state.json
+  # ^ remembers what was already counted so a restart does not count builds
+  #   twice. Optional, but recommended in production.
+
+# Which jobs to watch. Folders, organization folders and multibranch projects
+# are walked recursively. Names are full names: "folder/job/branch".
+discovery:
+  include: ['^(shop|platform)/']
+  exclude: ['/sandbox/', '/experiments/']
+  # jobs: ["shop/e2e/nightly"]  # with no `include`, only these are polled
+
+# THE KEY SETTING. Rules decide what kind of tests each job runs and which
+# extra labels its metrics get. The first rule that matches wins.
+#  - type:       free text (unit, integration, e2e, performance, contract...)
+#  - match:      regex on the full job name; (?P<name>...) groups become labels
+#  - labels:     static labels
+#  - parameters: Jenkins build parameter -> label, to see tests by version,
+#                environment, browser, branch, ...
+rules:
+  - name: e2e
+    match: '^(?P<project>[^/]+)/e2e/(?P<suite>[^/]+)'
+    type: e2e
+    labels: {team: storefront}
+    parameters: {VERSION: version, TARGET_ENV: environment, BROWSER: browser}
+
+  - name: integration
+    match: '^(?P<project>[^/]+)/integration/'
+    type: integration
+    parameters: {VERSION: version, ENVIRONMENT: environment}
+
+  - name: unit
+    match: '^(?P<project>[^/]+)/unit/'
+    type: unit
+    parameters: {VERSION: version}
+
+default_type: other             # jobs that match no rule
+
+# One pipeline running several kinds of tests? Split them by JUnit class name.
+# suites:
+#   - match: '\.it\.'
+#     type: integration
+#   - match: '^e2e\.'
+#     type: e2e
+
+tests:
+  enabled: true
+  top_slowest: 20               # slowest tests of each job's last build
+  max_series: 5000              # cap on tests tracked individually (cardinality guard)
+  flaky_mode: revision          # revision: flips on the same code revision (default)
+                                # any:      any pass<->fail flip between builds
+  # revision_param: GIT_COMMIT  # use a build parameter when the job has no Git data
+
+stages:
+  enabled: true                 # needs the Pipeline Stage View plugin
+  exclude: ['^Declarative: ', '^Post Actions$']
+
+# Histogram buckets in seconds (defaults are fine for most teams).
+# buckets:
+#   build: [30, 60, 120, 300, 600, 900, 1800, 3600, 7200]
+#   stage: [5, 15, 30, 60, 120, 300, 600, 1200]
+#   queue: [1, 5, 15, 30, 60, 300, 900]
