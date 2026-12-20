@@ -28,8 +28,8 @@ This exporter reads that information from Jenkins (JUnit reports, pipeline stage
 A simulated Jenkins generates realistic builds so you can explore everything first.
 
 ```bash
-git clone https://github.com/srbarrios/jenkins-prometheus-exporter
-cd jenkins-prometheus-exporter
+git clone https://github.com/srbarrios/jenkins-testops-exporter
+cd jenkins-testops-exporter
 docker compose -f deploy/docker-compose.yml up --build
 ```
 

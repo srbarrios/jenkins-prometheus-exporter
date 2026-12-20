@@ -1,4 +1,4 @@
-module github.com/srbarrios/jenkins-prometheus-exporter
+module github.com/srbarrios/jenkins-testops-exporter
 
 go 1.26.0
 

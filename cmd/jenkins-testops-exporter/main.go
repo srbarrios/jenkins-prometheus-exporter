@@ -18,9 +18,9 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/srbarrios/jenkins-prometheus-exporter/internal/collector"
-	"github.com/srbarrios/jenkins-prometheus-exporter/internal/config"
-	"github.com/srbarrios/jenkins-prometheus-exporter/internal/jenkins"
+	"github.com/srbarrios/jenkins-testops-exporter/internal/collector"
+	"github.com/srbarrios/jenkins-testops-exporter/internal/config"
+	"github.com/srbarrios/jenkins-testops-exporter/internal/jenkins"
 )
 
 // version is set at build time: -ldflags "-X main.version=1.2.3".

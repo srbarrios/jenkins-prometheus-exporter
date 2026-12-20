@@ -13,8 +13,8 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/srbarrios/jenkins-prometheus-exporter/internal/config"
-	"github.com/srbarrios/jenkins-prometheus-exporter/internal/jenkins"
+	"github.com/srbarrios/jenkins-testops-exporter/internal/config"
+	"github.com/srbarrios/jenkins-testops-exporter/internal/jenkins"
 )
 
 // Collector polls Jenkins and keeps the Prometheus metrics up to date.

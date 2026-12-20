@@ -12,9 +12,9 @@ import (
 
 	dto "github.com/prometheus/client_model/go"
 
-	"github.com/srbarrios/jenkins-prometheus-exporter/internal/config"
-	"github.com/srbarrios/jenkins-prometheus-exporter/internal/fakejenkins"
-	"github.com/srbarrios/jenkins-prometheus-exporter/internal/jenkins"
+	"github.com/srbarrios/jenkins-testops-exporter/internal/config"
+	"github.com/srbarrios/jenkins-testops-exporter/internal/fakejenkins"
+	"github.com/srbarrios/jenkins-testops-exporter/internal/jenkins"
 )
 
 const testConfig = `
