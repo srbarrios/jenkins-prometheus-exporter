@@ -8,6 +8,9 @@ collector:
   max_builds_per_job: 150
   initial_backfill: 5
 
+build_labels:
+  agent: agent
+
 rules:
   - name: e2e
     match: '^(?P<project>[^/]+)/e2e/'

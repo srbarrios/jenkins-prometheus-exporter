@@ -123,6 +123,24 @@ Every test that has failed gets a [verdict](classification.md) after each build,
 
 `fixed_after` and `environmental_min_builds` cannot exceed `window`. Set `collector.state_file` so histories survive restarts.
 
+## `build_labels`
+
+Facts that Jenkins knows about every build, exposed as labels on all the job metrics. Each one is **off until you name its label**, because every label multiplies the number of series.
+
+| Key | Default | Description |
+|---|---|---|
+| `agent` | *(off)* | Name of the label that holds the agent (node) that ran the build, e.g. `agent`. The built-in node is shown as `built-in` |
+| `agent_aliases` | `[]` | `match` (regex) / `as` pairs that rewrite agent names, to keep the values bounded when agents are ephemeral. `as` may use `$1`... |
+
+```yaml
+build_labels:
+  agent: agent
+  agent_aliases:
+    - {match: '^k8s-agent-[a-z0-9]+$', as: k8s-pod}   # one value for every pod
+```
+
+Why it matters: a test that fails only on one machine is an **environmental** problem, not a flaky test. With the label you see it in *Pass rate by agent*. The label also reaches the per-test series, so keep the number of values small (they count against `tests.max_series`). The name must not collide with a label from `rules`.
+
 ## `capacity`
 
 | Key | Default | Description |

@@ -492,6 +492,13 @@ def sec_versions(b, p):
         (12, ts("Failed tests by version", [tgt("sum by (version)(increase(%s[$__rate_interval]))" % m("testops_tests_total", 'status="failed"'), "{{version}}")], "short", bars=True, stack=True)),
         (12, ts("Failed tests by environment", [tgt("sum by (environment)(increase(%s[$__rate_interval]))" % m("testops_tests_total", 'status="failed"'), "{{environment}}")], "short", bars=True, stack=True)),
     ])
+    b.line(8, [
+        (12, bargauge("Pass rate by agent", ratio_by("agent", "$__range"), "{{agent}}", "percentunit",
+                      "A test that fails on one machine only points at that machine, not at the test. Needs `build_labels.agent: agent` in the exporter configuration.",
+                      minv=0, maxv=1, thresholds=R)),
+        (12, ts("Failed tests by agent", [tgt("sum by (agent)(increase(%s[$__rate_interval]))" % m("testops_tests_total", 'status="failed"'), "{{agent}}")], "short",
+                "Needs `build_labels.agent: agent`.", bars=True, stack=True)),
+    ])
     b.line(10, [
         (14, table("Top failing tests by version",
                    "topk(25, sum by (version, jenkins_job, class, test)(increase(%s[$__range])) > 0)" % m("testops_test_failures_total"),

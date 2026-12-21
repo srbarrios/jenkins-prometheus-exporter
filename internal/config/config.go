@@ -27,7 +27,9 @@ type Config struct {
 	Tests     Tests     `yaml:"tests"`
 	Stages    Stages    `yaml:"stages"`
 	Capacity  Capacity  `yaml:"capacity"`
-	Buckets   Buckets   `yaml:"buckets"`
+
+	BuildLabels BuildLabels `yaml:"build_labels"`
+	Buckets     Buckets     `yaml:"buckets"`
 
 	// DefaultType is used for jobs that match no rule.
 	DefaultType string `yaml:"default_type"`
@@ -161,6 +163,68 @@ func (c *VerdictConfig) applyDefaults() error {
 		return fmt.Errorf("tests.classification.environmental_min_builds (%d) cannot exceed window (%d)", c.EnvironmentalMin, c.Window)
 	}
 	return nil
+}
+
+// BuildLabels turns facts that Jenkins knows about every build into labels on
+// all the job metrics. Each one is off until you name its label, because every
+// label multiplies the number of series.
+type BuildLabels struct {
+	// Agent is the label that holds the agent (node) that ran the build.
+	// Values must stay bounded: use AgentAliases for ephemeral agents.
+	Agent        string  `yaml:"agent"`
+	AgentAliases []Alias `yaml:"agent_aliases"`
+}
+
+// Alias rewrites a value that matches Match to As. As may use $1, $2...
+type Alias struct {
+	Match string `yaml:"match"`
+	As    string `yaml:"as"`
+
+	re *regexp.Regexp
+}
+
+// Synthetic build parameters: the collector stores facts about a build under
+// these names so that the usual parameter-to-label mapping applies to them.
+const ParamAgent = "@agent"
+
+// builtInNode is how the node that runs builds on the controller itself is shown.
+const builtInNode = "built-in"
+
+// AgentName is the label value for the agent that ran a build.
+func (c *Config) AgentName(raw string) string {
+	if raw == "" {
+		return builtInNode
+	}
+	for i := range c.BuildLabels.AgentAliases {
+		a := &c.BuildLabels.AgentAliases[i]
+		if a.re.MatchString(raw) {
+			return a.re.ReplaceAllString(raw, a.As)
+		}
+	}
+	return raw
+}
+
+// WithBuildLabels returns the build parameters plus the synthetic ones that
+// are switched on, ready to be used by Classification.Params.
+func (c *Config) WithBuildLabels(params map[string]string, node string) map[string]string {
+	if c.BuildLabels.Agent == "" {
+		return params
+	}
+	out := make(map[string]string, len(params)+1)
+	for k, v := range params {
+		out[k] = v
+	}
+	out[ParamAgent] = c.AgentName(node)
+	return out
+}
+
+// syntheticParams maps the synthetic parameters that are on to their label.
+func (c *Config) syntheticParams() map[string]string {
+	out := map[string]string{}
+	if c.BuildLabels.Agent != "" {
+		out[ParamAgent] = c.BuildLabels.Agent
+	}
+	return out
 }
 
 // Capacity controls the Jenkins-wide queue and executor metrics. They describe
@@ -314,7 +378,42 @@ func (c *Config) finish() error {
 			return fmt.Errorf("suites[%d].match: %w", i, err)
 		}
 	}
+	for i := range c.BuildLabels.AgentAliases {
+		a := &c.BuildLabels.AgentAliases[i]
+		if a.Match == "" {
+			return fmt.Errorf("build_labels.agent_aliases[%d]: match is required", i)
+		}
+		if a.re, err = regexp.Compile(a.Match); err != nil {
+			return fmt.Errorf("build_labels.agent_aliases[%d].match: %w", i, err)
+		}
+	}
+	if err := c.checkSyntheticClash(); err != nil {
+		return err
+	}
 	return c.validateLabels()
+}
+
+// checkSyntheticClash rejects a build label that a rule already defines.
+func (c *Config) checkSyntheticClash() error {
+	for _, l := range c.syntheticParams() {
+		for i := range c.Rules {
+			r := &c.Rules[i]
+			if _, ok := r.Labels[l]; ok {
+				return fmt.Errorf("label %q is used by build_labels and by rules[%d].labels", l, i)
+			}
+			for _, gn := range r.re.SubexpNames() {
+				if gn == l {
+					return fmt.Errorf("label %q is used by build_labels and by a capture group of rules[%d]", l, i)
+				}
+			}
+			for _, pl := range r.Parameters {
+				if pl == l {
+					return fmt.Errorf("label %q is used by build_labels and by rules[%d].parameters", l, i)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func compileAll(in []string) ([]*regexp.Regexp, error) {
@@ -381,9 +480,24 @@ func (c *Config) Classify(job string) Classification {
 				labels[gn] = m[gi]
 			}
 		}
-		return Classification{Type: r.Type, Labels: labels, Params: r.Parameters}
+		return Classification{Type: r.Type, Labels: labels, Params: c.withSynthetic(r.Parameters)}
 	}
-	return Classification{Type: c.DefaultType, Labels: map[string]string{}}
+	return Classification{Type: c.DefaultType, Labels: map[string]string{}, Params: c.withSynthetic(nil)}
+}
+
+func (c *Config) withSynthetic(p map[string]string) map[string]string {
+	syn := c.syntheticParams()
+	if len(syn) == 0 {
+		return p
+	}
+	out := make(map[string]string, len(p)+len(syn))
+	for k, v := range p {
+		out[k] = v
+	}
+	for k, v := range syn {
+		out[k] = v
+	}
+	return out
 }
 
 // SuiteType returns the type override for a test class, or fallback.
@@ -404,6 +518,9 @@ func (c *Config) HasSuiteRules() bool { return len(c.Suites) > 0 }
 // shared label schema of all metrics, after the fixed "jenkins_job" and "type".
 func (c *Config) LabelNames() []string {
 	set := map[string]struct{}{}
+	for _, l := range c.syntheticParams() {
+		set[l] = struct{}{}
+	}
 	for i := range c.Rules {
 		r := &c.Rules[i]
 		for k := range r.Labels {

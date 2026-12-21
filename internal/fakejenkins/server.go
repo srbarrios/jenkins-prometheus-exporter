@@ -44,6 +44,7 @@ type Build struct {
 	Stages    []Stage
 	NoStages  bool // wfapi answers 404
 	Queue     time.Duration
+	Node      string // agent that ran it ("" = built-in node)
 }
 
 // QueueItem is a build waiting in the queue.
@@ -239,7 +240,7 @@ func (s *Server) writeJob(w http.ResponseWriter, r *http.Request, builds []*Buil
 			result = b.Result
 		}
 		out = append(out, m{"number": b.Number, "result": result, "timestamp": b.Timestamp.UnixMilli(),
-			"duration": b.Duration.Milliseconds(), "building": b.Building, "actions": actions})
+			"duration": b.Duration.Milliseconds(), "building": b.Building, "builtOn": b.Node, "actions": actions})
 	}
 	writeJSON(w, m{"builds": out})
 }

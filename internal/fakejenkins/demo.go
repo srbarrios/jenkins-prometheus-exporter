@@ -95,6 +95,10 @@ func (d *Demo) Tick(at time.Time) {
 
 // capacity simulates a small Jenkins: three nodes, a queue that grows when
 // the executors are all busy, and an agent that is sometimes offline.
+func (d *Demo) agent() string {
+	return []string{"", "agent-1", "agent-1", "agent-2"}[d.rnd.Intn(4)]
+}
+
 func (d *Demo) capacity(at time.Time) {
 	agent2Offline := d.rnd.Float64() < 0.2
 	nodes := []Node{
@@ -145,7 +149,7 @@ func (d *Demo) build(j *demoJob, at time.Time) {
 		t.brokenLeft = 2 + d.rnd.Intn(4)
 	}
 
-	b := Build{Timestamp: at, Params: params, Revision: j.revision, Queue: time.Duration(d.lognorm(8)*1000) * time.Millisecond}
+	b := Build{Timestamp: at, Params: params, Revision: j.revision, Node: d.agent(), Queue: time.Duration(d.lognorm(8)*1000) * time.Millisecond}
 	infraFailure := d.rnd.Float64() < 0.04
 	var total time.Duration
 	failed := 0
