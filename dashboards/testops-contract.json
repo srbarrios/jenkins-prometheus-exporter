@@ -1389,7 +1389,7 @@
     },
     {
       "type": "row",
-      "title": "Flaky, failing and slow tests",
+      "title": "Recovery: how fast do we get green again?",
       "id": 18,
       "collapsed": false,
       "gridPos": {
@@ -1397,6 +1397,374 @@
         "w": 24,
         "x": 0,
         "y": 48
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Median time to green",
+      "description": "From the first red build of a streak to the build that turned the job green again.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le)(increase(testops_time_to_green_seconds_bucket{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}[$__range])))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "n/a",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 7200
+              },
+              {
+                "color": "red",
+                "value": 28800
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 49
+      },
+      "id": 19,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "p90 time to green",
+      "description": "9 out of 10 red streaks were fixed faster than this.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.9, sum by (le)(increase(testops_time_to_green_seconds_bucket{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}[$__range])))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "n/a",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 49
+      },
+      "id": 20,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Median red builds before green",
+      "description": "1 means the first retry or fix already worked.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le)(increase(testops_failed_builds_before_green_bucket{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}[$__range])))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "n/a",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 49
+      },
+      "id": 21,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Green again without a code change",
+      "description": "Share of recoveries where the same revision turned green on a rerun: the red was the environment or a flaky test, not the code.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(testops_green_on_rerun_total{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}[$__range])) / sum(increase(testops_time_to_green_seconds_count{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "n/a",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.3
+              },
+              {
+                "color": "red",
+                "value": 0.6
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 49
+      },
+      "id": 22,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Time to green p50 / p90",
+      "description": "",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le)(increase(testops_time_to_green_seconds_bucket{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}[$__rate_interval])))",
+          "legendFormat": "p50",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.9, sum by (le)(increase(testops_time_to_green_seconds_bucket{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}[$__rate_interval])))",
+          "legendFormat": "p90",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": 3600000,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 53
+      },
+      "id": 23,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
+      "type": "table",
+      "title": "Jobs that are red now",
+      "description": "Jobs whose latest builds have not been green since the time shown.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - max by (jenkins_job)(testops_job_red_since_timestamp_seconds{jenkins_job=~\"$jenkins_job\",type=~\"$type\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Red for",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true
+            },
+            "renameByName": {
+              "jenkins_job": "Job",
+              "Value": "Red for"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 53
+      },
+      "id": 24,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Flaky, failing and slow tests",
+      "id": 25,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 61
       },
       "panels": []
     },
@@ -1454,9 +1822,9 @@
         "h": 4,
         "w": 6,
         "x": 0,
-        "y": 49
+        "y": 62
       },
-      "id": 19,
+      "id": 26,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1516,9 +1884,9 @@
         "h": 4,
         "w": 6,
         "x": 6,
-        "y": 49
+        "y": 62
       },
-      "id": 20,
+      "id": 27,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1570,9 +1938,9 @@
         "h": 4,
         "w": 6,
         "x": 12,
-        "y": 49
+        "y": 62
       },
-      "id": 21,
+      "id": 28,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1624,9 +1992,9 @@
         "h": 4,
         "w": 6,
         "x": 18,
-        "y": 49
+        "y": 62
       },
-      "id": 22,
+      "id": 29,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1754,9 +2122,9 @@
         "h": 11,
         "w": 6,
         "x": 0,
-        "y": 53
+        "y": 66
       },
-      "id": 23,
+      "id": 30,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2022,9 +2390,9 @@
         "h": 11,
         "w": 18,
         "x": 6,
-        "y": 53
+        "y": 66
       },
-      "id": 24,
+      "id": 31,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2100,9 +2468,9 @@
         "h": 10,
         "w": 14,
         "x": 0,
-        "y": 64
+        "y": 77
       },
-      "id": 25,
+      "id": 32,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2152,9 +2520,9 @@
         "h": 10,
         "w": 10,
         "x": 14,
-        "y": 64
+        "y": 77
       },
-      "id": 26,
+      "id": 33,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2230,9 +2598,9 @@
         "h": 10,
         "w": 14,
         "x": 0,
-        "y": 74
+        "y": 87
       },
-      "id": 27,
+      "id": 34,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2282,9 +2650,9 @@
         "h": 10,
         "w": 10,
         "x": 14,
-        "y": 74
+        "y": 87
       },
-      "id": 28,
+      "id": 35,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2402,9 +2770,9 @@
         "h": 9,
         "w": 14,
         "x": 0,
-        "y": 84
+        "y": 97
       },
-      "id": 29,
+      "id": 36,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2456,9 +2824,9 @@
         "h": 9,
         "w": 10,
         "x": 14,
-        "y": 84
+        "y": 97
       },
-      "id": 30,
+      "id": 37,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2581,9 +2949,9 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 93
+        "y": 106
       },
-      "id": 31,
+      "id": 38,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2592,13 +2960,13 @@
     {
       "type": "row",
       "title": "Pipeline stages: where does the time go?",
-      "id": 32,
+      "id": 39,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 103
+        "y": 116
       },
       "panels": []
     },
@@ -2646,9 +3014,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 104
+        "y": 117
       },
-      "id": 33,
+      "id": 40,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2698,9 +3066,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 104
+        "y": 117
       },
-      "id": 34,
+      "id": 41,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2752,9 +3120,9 @@
         "h": 9,
         "w": 10,
         "x": 0,
-        "y": 113
+        "y": 126
       },
-      "id": 35,
+      "id": 42,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2826,9 +3194,9 @@
         "h": 9,
         "w": 14,
         "x": 10,
-        "y": 113
+        "y": 126
       },
-      "id": 36,
+      "id": 43,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2943,9 +3311,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 122
+        "y": 135
       },
-      "id": 37,
+      "id": 44,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3071,9 +3439,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 122
+        "y": 135
       },
-      "id": 38,
+      "id": 45,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3130,9 +3498,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 131
+        "y": 144
       },
-      "id": 39,
+      "id": 46,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3188,9 +3556,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 131
+        "y": 144
       },
-      "id": 40,
+      "id": 47,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3199,13 +3567,13 @@
     {
       "type": "row",
       "title": "Versions and environments: where does it fail?",
-      "id": 41,
+      "id": 48,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 140
+        "y": 153
       },
       "panels": []
     },
@@ -3265,9 +3633,9 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 141
+        "y": 154
       },
-      "id": 42,
+      "id": 49,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3329,9 +3697,9 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 141
+        "y": 154
       },
-      "id": 43,
+      "id": 50,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3393,9 +3761,9 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 141
+        "y": 154
       },
-      "id": 44,
+      "id": 51,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3493,9 +3861,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 149
+        "y": 162
       },
-      "id": 45,
+      "id": 52,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3547,9 +3915,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 149
+        "y": 162
       },
-      "id": 46,
+      "id": 53,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3599,9 +3967,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 158
+        "y": 171
       },
-      "id": 47,
+      "id": 54,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3651,9 +4019,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 158
+        "y": 171
       },
-      "id": 48,
+      "id": 55,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3715,9 +4083,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 166
+        "y": 179
       },
-      "id": 49,
+      "id": 56,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3767,9 +4135,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 166
+        "y": 179
       },
-      "id": 50,
+      "id": 57,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3831,9 +4199,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 174
+        "y": 187
       },
-      "id": 51,
+      "id": 58,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3883,9 +4251,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 174
+        "y": 187
       },
-      "id": 52,
+      "id": 59,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3963,9 +4331,9 @@
         "h": 10,
         "w": 14,
         "x": 0,
-        "y": 182
+        "y": 195
       },
-      "id": 53,
+      "id": 60,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -4080,9 +4448,9 @@
         "h": 10,
         "w": 10,
         "x": 14,
-        "y": 182
+        "y": 195
       },
-      "id": 54,
+      "id": 61,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -4132,9 +4500,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 192
+        "y": 205
       },
-      "id": 55,
+      "id": 62,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -4184,9 +4552,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 192
+        "y": 205
       },
-      "id": 56,
+      "id": 63,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
