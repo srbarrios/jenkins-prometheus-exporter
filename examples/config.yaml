@@ -83,6 +83,11 @@ tests:
     # sporadic_max_rate: 0.3        # failure rate under which failures are "sporadic"
     # environmental_min_builds: 10  # builds needed to call an always-failing test environmental
 
+build_labels:
+  # agent: agent                # label with the node that ran each build (bounded values!)
+  # agent_aliases:
+  #   - {match: '^k8s-agent-[a-z0-9]+$', as: k8s-pod}
+
 capacity:
   enabled: true                 # queue and executors of the whole Jenkins (needs Overall/Read)
 

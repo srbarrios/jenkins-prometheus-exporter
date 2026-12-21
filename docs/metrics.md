@@ -64,6 +64,10 @@ The text explanation and the history behind each verdict are served by `GET /api
 | `testops_stage_runs_total` | counter | `stage`, `result` | Stage executions: `success`, `failure`, `unstable`, `aborted` |
 | `testops_last_stage_duration_seconds` | gauge | `stage` | Stage durations of the latest build, for a breakdown chart |
 
+## Optional build labels
+
+When `build_labels.agent` is set (for example to `agent`), every job metric gains that label with the agent that ran the build (`built-in` for the controller). See [configuration](configuration.md#build_labels).
+
 ## Jenkins capacity (controller-wide, no job labels)
 
 How much of the test feedback time is spent **waiting for a machine**. They need only Overall/Read and are on by default (`capacity.enabled`).
