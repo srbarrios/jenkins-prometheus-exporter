@@ -1,0 +1,68 @@
+package collector
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/srbarrios/jenkins-testops-exporter/internal/config"
+	"github.com/srbarrios/jenkins-testops-exporter/internal/fakejenkins"
+)
+
+func TestAgentLabel(t *testing.T) {
+	e := newEnvYAML(t, "", `
+build_labels:
+  agent: agent
+  agent_aliases:
+    - {match: '^k8s-agent-[a-z0-9]+$', as: k8s-pod}
+`)
+	add := func(node, status string) {
+		e.srv.AddBuild("shop/e2e", fakejenkins.Build{Result: "SUCCESS", Duration: time.Second, Node: node,
+			Cases: []fakejenkins.Case{tc("c", "t", status, 1)}, NoStages: true})
+	}
+	add("linux-1", "PASSED")
+	add("linux-1", "FAILED")
+	add("", "PASSED")
+	add("k8s-agent-a1b2c", "PASSED")
+	add("k8s-agent-z9y8x", "PASSED")
+	c := e.collector(t)
+	poll(t, c)
+
+	for agent, want := range map[string]float64{"linux-1": 2, "built-in": 1, "k8s-pod": 2} {
+		if got := sum(t, c, "testops_builds_total", map[string]string{"agent": agent}); got != want {
+			t.Errorf("builds on %s = %v, want %v", agent, got, want)
+		}
+	}
+	if got := sum(t, c, "testops_tests_total", map[string]string{"agent": "linux-1", "status": "failed"}); got != 1 {
+		t.Errorf("failed tests on linux-1 = %v, want 1", got)
+	}
+	// Ephemeral agents collapse into one value: cardinality stays bounded.
+	if n := seriesCount(t, c, "testops_builds_total"); n > 3*2 {
+		t.Errorf("builds_total has %d series, the alias should keep it bounded", n)
+	}
+	if v := e.cfg.Classify("shop/e2e").Params[config.ParamAgent]; v != "agent" {
+		t.Errorf("agent label not registered, got %q", v)
+	}
+}
+
+func TestAgentLabelOffByDefault(t *testing.T) {
+	e := newEnv(t, "")
+	e.srv.AddBuild("shop/e2e", fakejenkins.Build{Result: "SUCCESS", Duration: time.Second, Node: "linux-1", NoStages: true, NoTests: true})
+	c := e.collector(t)
+	poll(t, c)
+	for _, l := range e.cfg.LabelNames() {
+		if l == "agent" {
+			t.Fatal("agent label present although build_labels.agent is empty")
+		}
+	}
+}
+
+func TestAgentLabelClashIsRejected(t *testing.T) {
+	_, err := config.Parse([]byte(strings.Join([]string{
+		`jenkins: {url: "http://x"}`,
+		`rules: [{match: e2e, type: e2e, parameters: {NODE: agent}}]`,
+		`build_labels: {agent: agent}`}, "\n")))
+	if err == nil || !strings.Contains(err.Error(), "agent") {
+		t.Fatalf("expected a clash error, got %v", err)
+	}
+}

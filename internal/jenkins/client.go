@@ -212,6 +212,7 @@ type Build struct {
 	Building  bool
 	Params    map[string]string
 	Revision  string // SCM revision (git SHA), if reported
+	Node      string // agent that ran the build ("" for the built-in node)
 }
 
 type buildJSON struct {
@@ -220,6 +221,7 @@ type buildJSON struct {
 	Timestamp int64  `json:"timestamp"`
 	Duration  int64  `json:"duration"`
 	Building  bool   `json:"building"`
+	BuiltOn   string `json:"builtOn"`
 	Actions   []struct {
 		Parameters []struct {
 			Name  string `json:"name"`
@@ -236,7 +238,7 @@ func (c *Client) Builds(ctx context.Context, jobPath string, n int) ([]Build, er
 	var resp struct {
 		Builds []buildJSON `json:"builds"`
 	}
-	tree := fmt.Sprintf("builds[number,result,timestamp,duration,building,actions[parameters[name,value],lastBuiltRevision[SHA1]]]{0,%d}", n)
+	tree := fmt.Sprintf("builds[number,result,timestamp,duration,building,builtOn,actions[parameters[name,value],lastBuiltRevision[SHA1]]]{0,%d}", n)
 	if err := c.getJSON(ctx, jobPath+"/api/json", url.Values{"tree": {tree}}, &resp); err != nil {
 		return nil, err
 	}
@@ -248,6 +250,7 @@ func (c *Client) Builds(ctx context.Context, jobPath string, n int) ([]Build, er
 			Timestamp: time.UnixMilli(b.Timestamp),
 			Duration:  time.Duration(b.Duration) * time.Millisecond,
 			Building:  b.Building,
+			Node:      b.BuiltOn,
 			Params:    map[string]string{},
 		}
 		for _, a := range b.Actions {

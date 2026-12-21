@@ -180,7 +180,7 @@ func (c *Collector) processJob(ctx context.Context, job jenkins.Job) error {
 	c.m.BuildsRunning.DeletePartialMatch(prometheus.Labels{"jenkins_job": job.FullName})
 	for _, b := range builds {
 		if b.Building {
-			c.m.BuildsRunning.WithLabelValues(c.m.Dims(job.FullName, cls.Type, cls, b.Params)...).Inc()
+			c.m.BuildsRunning.WithLabelValues(c.m.Dims(job.FullName, cls.Type, cls, c.cfg.WithBuildLabels(b.Params, b.Node))...).Inc()
 		}
 	}
 
@@ -230,6 +230,7 @@ func (c *Collector) processJob(ctx context.Context, job jenkins.Job) error {
 //	count:  update counters/histograms (build is being seen for the first time)
 //	latest: refresh the "last build" gauges
 func (c *Collector) ingest(ctx context.Context, job jenkins.Job, cls config.Classification, st *jobState, b jenkins.Build, count, latest bool) error {
+	b.Params = c.cfg.WithBuildLabels(b.Params, b.Node)
 	path := job.Path + "/" + strconv.Itoa(b.Number)
 
 	var stages *jenkins.Stages
