@@ -31,7 +31,7 @@ SECTIONS = {
     "Pipeline stages: where does the time go?": "stages",
     "Versions and environments: where does it fail?": "versions",
 }
-RANGE = "from=now-15m&to=now"
+RANGE = "from=now-15m&to=now"   # overridden by --range
 
 
 def url(base, uid):
@@ -62,12 +62,15 @@ def main():
     ap.add_argument("--out", default=os.path.join(HERE, "..", "docs", "img"))
     ap.add_argument("--video-dir", default=os.path.join(HERE, "..", "docs", "media"))
     ap.add_argument("--width", type=int, default=1600)
+    ap.add_argument("--range", default="15m", help="time range of the dashboards, for example 15m or 4h (use a long one after a long run)")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     os.makedirs(args.video_dir, exist_ok=True)
     tmp_video = os.path.join(args.video_dir, ".tmp")
     shutil.rmtree(tmp_video, ignore_errors=True)
     W = args.width
+    global RANGE
+    RANGE = "from=now-%s&to=now" % args.range
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -75,7 +78,7 @@ def main():
         # 1) Screenshots. A very tall viewport shows every panel at once
         #    (Grafana scrolls inside its own container); each section is then
         #    cropped by the position of its row title.
-        ctx = browser.new_context(viewport={"width": W, "height": 1000})
+        ctx = browser.new_context(viewport={"width": W, "height": 2300})
         page = ctx.new_page()
         page.goto(url(args.grafana, "testops-home"))
         settle(page)
@@ -94,7 +97,14 @@ def main():
                 end = boxes[i + 1][0] - 6 if i + 1 < len(boxes) else bottom + 8
                 start = 0 if i == 0 else y - 6  # the first crop keeps the variable bar
                 path = os.path.join(args.out, "%s-%s.png" % (t, name))
-                page.screenshot(path=path, clip={"x": 0, "y": start, "width": W, "height": end - start})
+                if end <= start + 40:   # section without panels on this dashboard
+                    print("skipped", name, "for", t)
+                    continue
+                try:
+                    page.screenshot(path=path, clip={"x": 0, "y": start, "width": W, "height": end - start})
+                except Exception as exc:  # a section outside the page
+                    print("skipped", name, "for", t, "-", str(exc).splitlines()[0])
+                    continue
                 print("wrote", os.path.normpath(path))
             ctx.close()
 

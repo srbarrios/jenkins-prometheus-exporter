@@ -135,7 +135,7 @@ def ts(title, targets, unit="short", desc="", bars=False, stack=False, minv=None
                         "tooltip": {"mode": "multi", "sort": "desc"}}}
 
 
-def table(title, expr, rename=None, unit="short", desc="", hide=None, extra_overrides=None, sort_by="Value", matrix=None, minv=None, maxv=None, thresholds=None, order=None, decimals=None):
+def table(title, expr, rename=None, unit="short", desc="", hide=None, extra_overrides=None, sort_by="Value", matrix=None, minv=None, maxv=None, thresholds=None, order=None, decimals=None, no_value=None):
     rename = rename or {}
     exclude = {"Time": True, "__name__": True}
     for h in (hide or []):
@@ -163,6 +163,11 @@ def table(title, expr, rename=None, unit="short", desc="", hide=None, extra_over
             {"id": "thresholds", "value": {"mode": "absolute", "steps": thresholds}},
             {"id": "color", "value": {"mode": "thresholds"}},
             {"id": "custom.cellOptions", "value": {"type": "color-background"}}]})
+    if no_value:
+        defaults["noValue"] = no_value
+    if "Version" in rename.values() and not any(o["matcher"]["options"] == "Version" for o in overrides):
+        # a version label such as "5.0" is read as a number: keep one decimal so it is not shown as 5
+        overrides.append({"matcher": {"id": "byName", "options": "Version"}, "properties": [{"id": "decimals", "value": 1}]})
     sort_name = rename.get(sort_by, sort_by)
     opts = {"showHeader": True, "cellHeight": "sm", "footer": {"show": False}}
     if sort_name and not matrix:
@@ -173,13 +178,15 @@ def table(title, expr, rename=None, unit="short", desc="", hide=None, extra_over
             "options": opts, "transformations": transforms}
 
 
-def bargauge(title, expr, legend, unit="short", desc="", minv=None, maxv=None, thresholds=None):
+def bargauge(title, expr, legend, unit="short", desc="", minv=None, maxv=None, thresholds=None, decimals=None):
     defaults = {"unit": unit, "color": {"mode": "thresholds"},
                 "thresholds": {"mode": "absolute", "steps": thresholds or [{"color": "blue", "value": None}]}}
     if minv is not None:
         defaults["min"] = minv
     if maxv is not None:
         defaults["max"] = maxv
+    if decimals is not None:
+        defaults["decimals"] = decimals
     return {"type": "bargauge", "title": title, "description": desc, "targets": [tgt(expr, legend, instant=True)],
             "fieldConfig": {"defaults": defaults, "overrides": []},
             "options": {"displayMode": "basic", "orientation": "horizontal", "showUnfilled": True,
@@ -207,6 +214,50 @@ def result_cell_override(field="Result"):
         {"id": "mappings", "value": [{"type": "value", "options": {
             "success": {"color": "green", "index": 0}, "unstable": {"color": "orange", "index": 1},
             "failure": {"color": "red", "index": 2}, "aborted": {"color": "gray", "index": 3}}}]}]}]
+
+
+# Numeric status of the last build of a job, so it can be drawn as coloured
+# tiles and as a timeline without a plugin.
+STATUS = [("success", 0, "OK", "green"), ("unstable", 1, "Tests failed", "orange"), ("failure", 2, "Broken", "red"), ("aborted", 3, "Aborted", "gray")]
+
+
+def status_expr(selector):
+    """selector: a vector selector of testops_last_build_info (without the result label)."""
+    parts = []
+    for res, n, _t, _c in STATUS:
+        sel = selector.replace("}", ',result="%s"}' % res) if "{" in selector else selector + '{result="%s"}' % res
+        parts.append("(max by (jenkins_job)(%s) * %d)" % (sel, n))
+    return " or ".join(parts)
+
+
+def status_mappings():
+    return [{"type": "value", "options": {str(n): {"text": t, "color": c, "index": i} for i, (_r, n, t, c) in enumerate(STATUS)}}]
+
+
+def status_tiles(title, selector, desc=""):
+    return {"type": "stat", "title": title, "description": desc,
+            "targets": [tgt(status_expr(selector), "{{jenkins_job}}", instant=True)],
+            "fieldConfig": {"defaults": {"mappings": status_mappings(), "color": {"mode": "thresholds"},
+                                         "thresholds": {"mode": "absolute", "steps": [{"color": "gray", "value": None}]}}, "overrides": []},
+            "options": {"colorMode": "background", "graphMode": "none", "textMode": "value_and_name", "justifyMode": "center",
+                        "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "values": False}}}
+
+
+def status_timeline(title, selector, desc=""):
+    return {"type": "state-timeline", "title": title, "description": desc,
+            "targets": [tgt(status_expr(selector), "{{jenkins_job}}")],
+            "fieldConfig": {"defaults": {"mappings": status_mappings(), "color": {"mode": "thresholds"},
+                                         "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 2}, {"color": "gray", "value": 3}]},
+                                         "custom": {"fillOpacity": 85, "lineWidth": 0}}, "overrides": []},
+            "options": {"mergeValues": True, "showValue": "never", "rowHeight": 0.85, "alignValue": "left",
+                        "legend": {"showLegend": False}, "tooltip": {"mode": "single"}}}
+
+
+def donut(title, expr, desc=""):
+    return {"type": "piechart", "title": title, "description": desc, "targets": [tgt(expr, "{{result}}", instant=True)],
+            "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "color": {"mode": "palette-classic"}}, "overrides": result_colors()},
+            "options": {"pieType": "donut", "displayLabels": ["percent"], "legend": {"displayMode": "table", "placement": "right", "values": ["value"]},
+                        "reduceOptions": {"calcs": ["lastNotNull"], "values": False}, "tooltip": {"mode": "single"}}}
 
 
 def width_override(field, width):
@@ -254,8 +305,10 @@ RAN = lambda w: "sum(increase(%s[%s]))" % (m("testops_tests_total", 'status=~"pa
 
 def ratio_by(by, w, num_extra='status="passed"', den_extra='status=~"passed|failed"'):
     g = (" by (%s)" % by) if by else ""
+    # builds that do not carry the label (an upstream trigger, a job without the parameter) would form a nameless group
+    nz = "".join(',%s!=""' % l.strip() for l in (by or "").split(",") if l.strip() not in ("", "jenkins_job"))
     return "sum%s(increase(%s[%s])) / sum%s(increase(%s[%s]))" % (
-        g, m("testops_tests_total", num_extra), w, g, m("testops_tests_total", den_extra), w)
+        g, m("testops_tests_total", num_extra + nz), w, g, m("testops_tests_total", den_extra + nz), w)
 
 
 def avg_hist(metric, by, w, extra=""):
@@ -333,6 +386,12 @@ def sec_summary(b, p):
                 "UNSTABLE means the build ran but some tests failed.", bars=True, stack=True, overrides=result_colors())),
     ])
     b.line(8, [
+        (8, donut("Result mix of the period", "sum by (result)(increase(%s[$__range]))" % m("testops_builds_total"),
+                  "How the builds of the period ended. UNSTABLE means the build ran and some tests failed.")),
+        (16, status_timeline("Result of the last build, over time", m("testops_last_build_info").replace("}", "}"),
+                             "One lane per job: green when its latest build was OK, orange when tests failed, red when the build broke.")),
+    ])
+    b.line(8, [
         (12, ts("Tests executed by status", [tgt("sum by (status)(increase(%s[$__rate_interval]))" % m("testops_tests_total"), "{{status}}")], "short",
                 bars=True, stack=True, overrides=[{"matcher": {"id": "byName", "options": k}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": v}}]}
                                                   for k, v in {"passed": "green", "failed": "red", "skipped": "gray"}.items()])),
@@ -391,7 +450,7 @@ def sec_recovery(b, p):
                                              tgt(quant(0.9, "testops_time_to_green_seconds", "", "$__rate_interval"), "p90", "B")], "s")),
         (12, table("Jobs that are red now", "time() - max by (jenkins_job)(testops_job_red_since_timestamp_seconds{jenkins_job=~\"$jenkins_job\",type=~\"$type\"})",
                    {"jenkins_job": "Job", "Value": "Red for"}, "s", "Jobs whose latest builds have not been green since the time shown.",
-                   hide=["Time"], decimals=0)),
+                   hide=["Time"], decimals=0, no_value="Every job is green")),
     ])
 
 
@@ -403,7 +462,7 @@ def sec_tests(b, p):
     b.row("Flaky, failing and slow tests")
     b.line(8, [
         (12, bargauge("Why do tests fail?", "sum by (cause)(increase(%s[$__range]))" % m("testops_test_failure_causes_total"), "{{cause}}", "short",
-                      "Failed executions grouped by the cause found in the error message. Timeouts and connection problems point at the environment; assertions and missing elements at the product or the test. Rules: tests.failure_causes.", minv=0)),
+                      "Failed executions grouped by the cause found in the error message. Timeouts and connection problems point at the environment; assertions and missing elements at the product or the test. Rules: tests.failure_causes.", minv=0, decimals=0)),
         (12, ts("Failure causes over time", [tgt("sum by (cause)(increase(%s[$__rate_interval]))" % m("testops_test_failure_causes_total"), "{{cause}}")], "short",
                 bars=True, stack=True)),
     ])
@@ -482,16 +541,14 @@ def sec_stages(b, p):
                    % (m("testops_stage_runs_total", S + ',result="failure"'), m("testops_stage_runs_total", S)),
                    {"jenkins_job": "Job", "stage": "Stage", "Value": "Failure rate"}, "percentunit", hide=["instance", "job"], minv=0, maxv=1,
                    order=["jenkins_job", "stage", "Value"],
-                   thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 0.05}, {"color": "red", "value": 0.2}])),
+                   thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 0.05}, {"color": "red", "value": 0.2}],
+                   no_value="No stage has failed in this period")),
         (12, ts("Stage executions by result", [tgt("sum by (result)(increase(%s[$__rate_interval]))" % m("testops_stage_runs_total", S), "{{result}}")], "short",
                 bars=True, stack=True, overrides=result_colors())),
     ])
     b.line(9, [
-        (12, heatmap("Build duration distribution", "sum by (le)(increase(%s[$__rate_interval]))" % m("testops_build_duration_seconds_bucket"),
+        (24, heatmap("Build duration distribution", "sum by (le)(increase(%s[$__rate_interval]))" % m("testops_build_duration_seconds_bucket"),
                      "How long builds take. A second band appearing means a new slow path (retries, bigger environment...).")),
-        (12, ts("Queue time p50 / p95", [tgt(quant(0.5, "testops_build_queue_seconds", "", "$__rate_interval"), "p50"),
-                                         tgt(quant(0.95, "testops_build_queue_seconds", "", "$__rate_interval"), "p95", "B")], "s",
-                "Time builds wait for an executor. Requires the Pipeline Stage View plugin.")),
     ])
 
 
@@ -514,40 +571,41 @@ def sec_versions(b, p):
                    matrix={"columnField": "environment", "rowField": "version", "valueField": "Value", "emptyValue": "null"},
                    minv=0, maxv=1, thresholds=R, desc="Every cell is a version tested in an environment. Red cells deserve attention before release.",
                    extra_overrides=[{"matcher": {"id": "byName", "options": "version\\environment"}, "properties": [
-                       {"id": "custom.cellOptions", "value": {"type": "auto"}}, {"id": "color", "value": {"mode": "fixed", "fixedColor": "text"}}]}])),
+                       {"id": "custom.cellOptions", "value": {"type": "auto"}}, {"id": "color", "value": {"mode": "fixed", "fixedColor": "text"}},
+                       {"id": "unit", "value": "none"}, {"id": "decimals", "value": 1}]}])),
         (12, ts("Pass rate over time by version", [tgt(ratio_by("version", "$__rate_interval"), "{{version}}")], "percentunit", minv=0, maxv=1)),
     ])
     b.line(8, [
-        (12, ts("Failed tests by version", [tgt("sum by (version)(increase(%s[$__rate_interval]))" % m("testops_tests_total", 'status="failed"'), "{{version}}")], "short", bars=True, stack=True)),
-        (12, ts("Failed tests by environment", [tgt("sum by (environment)(increase(%s[$__rate_interval]))" % m("testops_tests_total", 'status="failed"'), "{{environment}}")], "short", bars=True, stack=True)),
+        (12, ts("Failed tests by version", [tgt("sum by (version)(increase(%s[$__rate_interval]))" % m("testops_tests_total", 'status="failed",version!=""'), "{{version}}")], "short", bars=True, stack=True)),
+        (12, ts("Failed tests by environment", [tgt("sum by (environment)(increase(%s[$__rate_interval]))" % m("testops_tests_total", 'status="failed",environment!=""'), "{{environment}}")], "short", bars=True, stack=True)),
     ])
     b.line(8, [
         (12, bargauge("Pass rate by agent", ratio_by("agent", "$__range"), "{{agent}}", "percentunit",
                       "A test that fails on one machine only points at that machine, not at the test. Needs `build_labels.agent: agent` in the exporter configuration.",
                       minv=0, maxv=1, thresholds=R)),
-        (12, ts("Failed tests by agent", [tgt("sum by (agent)(increase(%s[$__rate_interval]))" % m("testops_tests_total", 'status="failed"'), "{{agent}}")], "short",
+        (12, ts("Failed tests by agent", [tgt("sum by (agent)(increase(%s[$__rate_interval]))" % m("testops_tests_total", 'status="failed",agent!=""'), "{{agent}}")], "short",
                 "Needs `build_labels.agent: agent`.", bars=True, stack=True)),
     ])
     b.line(8, [
         (12, bargauge("Pass rate by trigger", ratio_by("trigger", "$__range"), "{{trigger}}", "percentunit",
                       "Scheduled (timer), commit (scm), manual (user) or upstream runs. Nightly runs failing more than manual ones usually means a slow drift. Needs `build_labels.cause: trigger`.",
                       minv=0, maxv=1, thresholds=R)),
-        (12, ts("Builds by trigger", [tgt("sum by (trigger)(increase(%s[$__rate_interval]))" % m("testops_builds_total"), "{{trigger}}")], "short",
+        (12, ts("Builds by trigger", [tgt("sum by (trigger)(increase(%s[$__rate_interval]))" % m("testops_builds_total", 'trigger!=""'), "{{trigger}}")], "short",
                 "Needs `build_labels.cause: trigger`.", bars=True, stack=True)),
     ])
     b.line(10, [
         (14, table("Top failing tests by version",
-                   "topk(25, sum by (version, jenkins_job, class, test)(increase(%s[$__range])) > 0)" % m("testops_test_failures_total"),
+                   "topk(25, sum by (version, jenkins_job, class, test)(increase(%s[$__range])) > 0)" % m("testops_test_failures_total", 'version!=""'),
                    {"version": "Version", "jenkins_job": "Job", "class": "Class / suite", "test": "Test", "Value": "Failures"}, hide=["instance", "job", "type"],
                    order=["version", "jenkins_job", "class", "test", "Value"], decimals=0,
                    desc="A test failing only on one version points to a regression; failing everywhere points to the test.")),
-        (10, table("Builds by version and result", "sum by (version, result)(increase(%s[$__range])) > 0" % m("testops_builds_total"),
+        (10, table("Builds by version and result", "sum by (version, result)(increase(%s[$__range])) > 0" % m("testops_builds_total", 'version!=""'),
                    {"version": "Version", "result": "Result", "Value": "Builds"}, hide=["instance", "job", "type"], decimals=0, order=["version", "result", "Value"],
                    extra_overrides=result_cell_override("Result"), sort_by="Builds")),
     ])
     b.line(8, [
-        (12, ts("Average build duration by environment", [tgt(avg_hist("testops_build_duration_seconds", "environment", "$__rate_interval"), "{{environment}}")], "s")),
-        (12, ts("Average build duration by version", [tgt(avg_hist("testops_build_duration_seconds", "version", "$__rate_interval"), "{{version}}")], "s")),
+        (12, ts("Average build duration by environment", [tgt(avg_hist("testops_build_duration_seconds", "environment", "$__rate_interval", 'environment!=""'), "{{environment}}")], "s")),
+        (12, ts("Average build duration by version", [tgt(avg_hist("testops_build_duration_seconds", "version", "$__rate_interval", 'version!=""'), "{{version}}")], "s")),
     ])
 
 
@@ -587,9 +645,27 @@ def home(types):
             stat("Build duration p95", "histogram_quantile(0.95, sum by (le)(increase(testops_build_duration_seconds_bucket{%s}[$__range])))" % T, "s", "",
                  [{"color": "green", "value": None}, {"color": "orange", "value": p["feedback_slo"]}, {"color": "red", "value": p["feedback_slo"] * 1.5}], no_value="n/a"),
         ]
+        if t == "contract":   # contract suites usually publish no per-test results: show the builds instead
+            cards[0] = stat("Builds", "sum(increase(testops_builds_total{%s}[$__range]))" % T, "short", "Builds of the period.", decimals=0)
         for c in cards:
             c["links"] = link
         b.line(4, [(6, c) for c in cards])
+    b.row("Right now: the last build of every job")
+    b.line(7, [
+        (5, stat("Jenkins reachable", "min(testops_exporter_last_poll_success)", "short",
+                 "1 when the last poll of the Jenkins API finished without errors. 0 means the data on these dashboards is getting old.",
+                 [{"color": "red", "value": None}, {"color": "green", "value": 1}], 0, "n/a")),
+        (19, status_tiles("Status of every job", "testops_last_build_info",
+                          "One tile per job, coloured by the result of its latest completed build: OK, tests failed, broken or aborted.")),
+    ])
+    b.line(8, [
+        (24, table("Last completed build of every job", "testops_last_build_info",
+                   rename={"jenkins_job": "Job", "build": "Build", "result": "Result", "type": "Type", "version": "Version", "environment": "Environment"},
+                   hide=["Value", "instance", "job", "revision", "agent", "trigger", "browser"], sort_by="Job", extra_overrides=result_cell_override() + [
+                       {"matcher": {"id": "byName", "options": "Version"}, "properties": [{"id": "decimals", "value": 1}]}],
+                   order=["jenkins_job", "type", "build", "result", "version", "environment"],
+                   desc="One row per job: the most recent completed build. Red rows are the ones to look at.")),
+    ])
     b.row("Jenkins capacity: do tests wait for a machine?")
     b.line(4, [
         (6, stat("Builds waiting for an executor", "sum(testops_jenkins_queue_items{state=~\"waiting|stuck\"})", "short",

@@ -4,13 +4,13 @@
 
 | Dashboard | uid | For |
 |---|---|---|
-| **TestOps / Home** | `testops-home` | The state of every test type in four numbers, with a link to each dashboard |
+| **TestOps / Home** | `testops-home` | The state of every test type in four numbers, a coloured tile for the latest build of every job, Jenkins reachability and capacity |
 | **TestOps / Unit tests** | `testops-unit` | Fast feedback: strict thresholds, slowest tests, feedback time |
 | **TestOps / Integration tests** | `testops-integration` | Stage timings first: environment start-up and teardown dominate |
 | **TestOps / End-to-end tests** | `testops-e2e` | Flaky tests first, then version × environment (and browser) |
 | **TestOps / Contract tests** | `testops-contract` | The demo's fourth type, an example of a custom one |
 
-> The screenshots were generated automatically from the demo (`hack/capture_media.py`). The data is simulated.
+> The screenshots were generated automatically (`hack/capture_media.py`) from a four-hour run against a real Jenkins with generated test results (`hack/real-jenkins/soak.py`).
 
 ![Home](img/home.png)
 
@@ -27,6 +27,7 @@ Every type dashboard has the same four sections; the *order* and the *thresholds
 | Test pass rate / Green builds | How reliable is the suite? (*Green* counts only `SUCCESS`; `UNSTABLE` means failing tests) |
 | Build duration p50 / p95 | Typical and slow feedback time, coloured against the target of the type (10 min for unit, 30 min for integration, 60 min for e2e) |
 | Pass rate by job, builds by result, tests by status | Trends and mix over time |
+| Result mix of the period / Result of the last build, over time | A donut with the share of OK, unstable and broken builds, and one coloured lane per job showing how its builds turned out over time |
 | Last completed builds | State of every job now: build number, result, version, environment, revision |
 | Recent builds | The latest builds of each job, newest first: result, failed and passed tests, duration and age. Spot a red streak or a build that never reached the tests |
 | Hours since the last build | Which pipelines silently stopped running? |
@@ -71,7 +72,6 @@ The *Versions and environments* section also shows the pass rate and the failed 
 | Stage breakdown of the last build | Pick one job and see its last run split by stage |
 | Slowest stages / Stage failure rate | Candidates for splitting, caching or parallelising |
 | Build duration distribution (heatmap) | Is there a second, slower population of builds? |
-| Queue time p50 / p95 | Do builds wait for agents? A capacity problem, not a test problem |
 
 The **Stage** variable hides noise such as `Checkout` (see also `stages.exclude` in the config).
 
