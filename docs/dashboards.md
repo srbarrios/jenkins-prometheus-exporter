@@ -28,6 +28,7 @@ Every type dashboard has the same four sections; the *order* and the *thresholds
 | Build duration p50 / p95 | Typical and slow feedback time, coloured against the target of the type (10 min for unit, 30 min for integration, 60 min for e2e) |
 | Pass rate by job, builds by result, tests by status | Trends and mix over time |
 | Last completed builds | State of every job now: build number, result, version, environment, revision |
+| Recent builds | The latest builds of each job, newest first: result, failed and passed tests, duration and age. Spot a red streak or a build that never reached the tests |
 | Hours since the last build | Which pipelines silently stopped running? |
 
 ### Flaky, failing and slow tests: *what should we fix next?*
@@ -36,7 +37,7 @@ Every type dashboard has the same four sections; the *order* and the *thresholds
 
 | Panel | Answers | Metric |
 |---|---|---|
-| **Tests by verdict** and **What is wrong with each test?** | Is a failing test flaky, a real regression, already fixed or dead? With a score and the reason | `testops_test_classification` and `testops_test_flakiness_score` ([rules](classification.md)) |
+| **Tests by verdict** and **What is wrong with each test?** | Is a failing test flaky, a real regression, already fixed or dead? With a score, the reason and for how many builds in a row it has been failing | `testops_test_classification` and `testops_test_flakiness_score` ([rules](classification.md)) |
 | **Top 20 flaky tests** | Which tests give different results for the same code? | `testops_test_flaky_transitions_total` |
 | **Top 20 failed tests** | Which tests fail most often? | `testops_test_failures_total` |
 | **Top 20 by failure ratio** | Which tests fail *most of the time* (real bugs, dead tests) vs. occasionally? | failures ÷ runs |

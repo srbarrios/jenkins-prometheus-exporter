@@ -17,6 +17,7 @@ collector:
   concurrency: 4                # jobs polled in parallel
   max_builds_per_job: 25        # look-back window per poll
   initial_backfill: 10          # builds ingested the first time a job is seen
+  recent_builds: 20             # builds listed per job in testops_recent_build_* (0 = off)
   state_file: /var/lib/jenkins-testops-exporter/state.json
   # ^ remembers what was already counted so a restart does not count builds
   #   twice. Optional, but recommended in production.
