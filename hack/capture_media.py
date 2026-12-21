@@ -26,6 +26,7 @@ TYPES = ["unit", "integration", "e2e"]
 # Row title -> short name used in file names (see hack/gen_dashboards.py).
 SECTIONS = {
     "Health of the period": "summary",
+    "Recovery: how fast do we get green again?": "recovery",
     "Flaky, failing and slow tests": "tests",
     "Pipeline stages: where does the time go?": "stages",
     "Versions and environments: where does it fail?": "versions",
