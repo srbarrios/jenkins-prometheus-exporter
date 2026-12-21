@@ -83,6 +83,9 @@ tests:
     # sporadic_max_rate: 0.3        # failure rate under which failures are "sporadic"
     # environmental_min_builds: 10  # builds needed to call an always-failing test environmental
 
+capacity:
+  enabled: true                 # queue and executors of the whole Jenkins (needs Overall/Read)
+
 stages:
   enabled: true                 # needs the Pipeline Stage View plugin
   exclude: ['^Declarative: ', '^Post Actions$']

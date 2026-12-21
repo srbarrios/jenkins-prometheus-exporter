@@ -26,6 +26,7 @@ type Config struct {
 	Suites    []Suite   `yaml:"suites"`
 	Tests     Tests     `yaml:"tests"`
 	Stages    Stages    `yaml:"stages"`
+	Capacity  Capacity  `yaml:"capacity"`
 	Buckets   Buckets   `yaml:"buckets"`
 
 	// DefaultType is used for jobs that match no rule.
@@ -162,6 +163,12 @@ func (c *VerdictConfig) applyDefaults() error {
 	return nil
 }
 
+// Capacity controls the Jenkins-wide queue and executor metrics. They describe
+// the controller, not a job, so they carry no job labels.
+type Capacity struct {
+	Enabled *bool `yaml:"enabled"`
+}
+
 // Stages controls pipeline stage metrics.
 type Stages struct {
 	Enabled *bool    `yaml:"enabled"`
@@ -257,6 +264,10 @@ func (c *Config) finish() error {
 	}
 	if err := c.Tests.Classification.applyDefaults(); err != nil {
 		return err
+	}
+	if c.Capacity.Enabled == nil {
+		t := true
+		c.Capacity.Enabled = &t
 	}
 	if c.Stages.Enabled == nil {
 		t := true

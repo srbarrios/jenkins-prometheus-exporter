@@ -7,6 +7,7 @@
 | A read-only user + API token | Everything | Anonymous access works only if Jenkins allows it |
 | Your pipelines publish JUnit XML (`junit` step or equivalent) | Test metrics | No test series; build and stage metrics still work |
 | [Pipeline Stage View](https://plugins.jenkins.io/pipeline-stage-view/) plugin | Stage and queue metrics | Those panels stay empty |
+| **Overall/Read** (to read `/queue` and `/computer`) | Capacity metrics: queue, executors, offline agents | A `capacity` poll error is counted and the rest keeps working; or set `capacity.enabled: false` |
 | Git plugin data on builds (or a revision build parameter) | Flaky detection with `flaky_mode: revision` | Use `flaky_mode: any` or `revision_param` |
 | Build parameters named consistently (`VERSION`, `ENVIRONMENT`) | Version / environment dashboards | Add them to your jobs; any name works, you map it in `parameters` |
 
