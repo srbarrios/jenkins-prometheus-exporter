@@ -272,26 +272,26 @@ def quant(q, metric, by, w, extra=""):
 # A "profile" tunes one kind of test: how strict the thresholds are, which
 # section comes first and what the dashboard is for. Any type that has no
 # profile gets DEFAULT. Add yours here or just generate with --types.
-DEFAULT = {"title": None, "blurb": "", "order": ["summary", "tests", "stages", "versions"],
+DEFAULT = {"title": None, "blurb": "", "order": ["summary", "recovery", "tests", "stages", "versions"],
            "ok": 0.95, "warn": 0.8, "feedback_slo": 1800, "browser": False}
 PROFILES = {
     "unit": {
         "title": "Unit tests",
         "blurb": "Fast feedback: unit suites should be green and quick. Watch the pass rate, the slowest tests and the feedback time.",
         "ok": 0.99, "warn": 0.95, "feedback_slo": 600,
-        "order": ["summary", "tests", "stages", "versions"],
+        "order": ["summary", "recovery", "tests", "stages", "versions"],
     },
     "integration": {
         "title": "Integration tests",
         "blurb": "Services, databases and contracts between components. Stage timings matter here: environment start-up often dominates.",
         "ok": 0.97, "warn": 0.9, "feedback_slo": 1800,
-        "order": ["summary", "stages", "tests", "versions"],
+        "order": ["summary", "recovery", "stages", "tests", "versions"],
     },
     "e2e": {
         "title": "End-to-end tests",
         "blurb": "Slow and prone to flakiness: start with the flaky tests, then see which version and environment hurt most.",
         "ok": 0.95, "warn": 0.85, "feedback_slo": 3600, "browser": True,
-        "order": ["summary", "tests", "versions", "stages"],
+        "order": ["summary", "recovery", "tests", "versions", "stages"],
     },
 }
 
@@ -369,6 +369,29 @@ def sec_summary(b, p):
                       "Stale pipelines show up here: nobody noticed they stopped running.",
                       thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 24}, {"color": "red", "value": 72}])),
         (12, ts("Builds currently running", [tgt("sum by (jenkins_job)(%s)" % m("testops_builds_running"), "{{jenkins_job}}")], "short", stack=True)),
+    ])
+
+
+def sec_recovery(b, p):
+    b.row("Recovery: how fast do we get green again?")
+    ttg = lambda q, w: quant(q, "testops_time_to_green_seconds", "", w)
+    b.line(4, [
+        (6, stat("Median time to green", ttg(0.5, "$__range"), "s",
+                 "From the first red build of a streak to the build that turned the job green again.",
+                 [{"color": "green", "value": None}, {"color": "orange", "value": p["feedback_slo"] * 4}, {"color": "red", "value": p["feedback_slo"] * 16}], no_value="n/a")),
+        (6, stat("p90 time to green", ttg(0.9, "$__range"), "s", "9 out of 10 red streaks were fixed faster than this.", no_value="n/a")),
+        (6, stat("Median red builds before green", quant(0.5, "testops_failed_builds_before_green", "", "$__range"), "short",
+                 "1 means the first retry or fix already worked.", decimals=1, no_value="n/a")),
+        (6, stat("Green again without a code change", "sum(increase(%s[$__range])) / sum(increase(%s[$__range]))" % (m("testops_green_on_rerun_total"), m("testops_time_to_green_seconds_count")),
+                 "percentunit", "Share of recoveries where the same revision turned green on a rerun: the red was the environment or a flaky test, not the code.",
+                 [{"color": "green", "value": None}, {"color": "orange", "value": 0.3}, {"color": "red", "value": 0.6}], 0, "n/a")),
+    ])
+    b.line(8, [
+        (12, ts("Time to green p50 / p90", [tgt(quant(0.5, "testops_time_to_green_seconds", "", "$__rate_interval"), "p50", "A"),
+                                             tgt(quant(0.9, "testops_time_to_green_seconds", "", "$__rate_interval"), "p90", "B")], "s")),
+        (12, table("Jobs that are red now", "time() - max by (jenkins_job)(testops_job_red_since_timestamp_seconds{jenkins_job=~\"$jenkins_job\",type=~\"$type\"})",
+                   {"jenkins_job": "Job", "Value": "Red for"}, "s", "Jobs whose latest builds have not been green since the time shown.",
+                   hide=["Time"], decimals=0)),
     ])
 
 
@@ -522,7 +545,7 @@ def sec_versions(b, p):
     ])
 
 
-SECTIONS = {"summary": sec_summary, "tests": sec_tests, "stages": sec_stages, "versions": sec_versions}
+SECTIONS = {"summary": sec_summary, "recovery": sec_recovery, "tests": sec_tests, "stages": sec_stages, "versions": sec_versions}
 
 
 # --------------------------------------------------------------- dashboards

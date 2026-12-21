@@ -31,6 +31,10 @@ Every type dashboard has the same four sections; the *order* and the *thresholds
 | Recent builds | The latest builds of each job, newest first: result, failed and passed tests, duration and age. Spot a red streak or a build that never reached the tests |
 | Hours since the last build | Which pipelines silently stopped running? |
 
+### Recovery: *how fast do we get green again?*
+
+Median and p90 time to green, red builds before green, the share of recoveries that needed no code change (a high value means the red was the environment or flaky tests), and the jobs that are red right now.
+
 ### Flaky, failing and slow tests: *what should we fix next?*
 
 ![E2E tests: flaky, failing and slow](img/e2e-tests.png)

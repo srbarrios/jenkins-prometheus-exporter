@@ -54,6 +54,12 @@ type Metrics struct {
 	StageRuns         *prometheus.CounterVec
 	LastStageDuration *prometheus.GaugeVec
 
+	// Recovery: how fast a red job gets green again.
+	FailedBeforeGreen *prometheus.HistogramVec
+	TimeToGreen       *prometheus.HistogramVec
+	GreenOnRerun      *prometheus.CounterVec
+	RedSince          *prometheus.GaugeVec
+
 	// Jenkins capacity: queue and executors (controller-wide).
 	QueueItems      *prometheus.GaugeVec
 	QueueOldestWait prometheus.Gauge
@@ -102,6 +108,10 @@ func newMetrics(cfg *config.Config, version string) *Metrics {
 	m.BuildsTotal = cv("builds_total", "Completed builds, by result (success, unstable, failure, aborted, not_built).", with("result"))
 	m.BuildDuration = hv("build_duration_seconds", "Duration of completed builds.", cfg.Buckets.Build, dims)
 	m.BuildQueue = hv("build_queue_seconds", "Time completed builds waited in the queue (needs Pipeline Stage View).", cfg.Buckets.Queue, dims)
+	m.FailedBeforeGreen = hv("failed_builds_before_green", "Unsuccessful builds in a row (failure or unstable) that preceded a green build. 1 = fixed at the first retry.", failedBeforeGreenBuckets, dims)
+	m.TimeToGreen = hv("time_to_green_seconds", "Time from the start of the first unsuccessful build of a streak to the start of the build that turned the job green.", timeToGreenBuckets, dims)
+	m.GreenOnRerun = cv("green_on_rerun_total", "Times a job turned green again on the same code revision it had failed on: the failure was the environment or a flaky test, not a code change.", dims)
+	m.RedSince = gv("job_red_since_timestamp_seconds", "Start time (unix seconds) of the first unsuccessful build of the job's current red streak. Absent while the job is green. Parameter-based labels are empty.", dims)
 	m.BuildsRunning = gv("builds_running", "Builds currently running.", dims)
 
 	m.LastBuildInfo = gv("last_build_info", "Last completed build of each job (value is always 1; build number, result and revision are labels).", with("build", "result", "revision"))
@@ -205,4 +215,5 @@ func (m *Metrics) forgetJob(job string) {
 	m.TestScore.DeletePartialMatch(prometheus.Labels{"jenkins_job": job})
 	m.TestFailing.DeletePartialMatch(prometheus.Labels{"jenkins_job": job})
 	m.dropRecent(job)
+	m.RedSince.DeletePartialMatch(prometheus.Labels{"jenkins_job": job})
 }

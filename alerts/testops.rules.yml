@@ -85,6 +85,16 @@ groups:
           summary: "Jenkins agent {{ $labels.node }} has been offline for 15 minutes"
           description: "Its executors are lost capacity and builds queue longer."
 
+  - name: testops-recovery
+    rules:
+      - alert: JobRedForTooLong
+        expr: time() - testops_job_red_since_timestamp_seconds > 86400
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.jenkins_job }} has not been green for a day"
+          description: "No green build since {{ $value | humanizeDuration }} ago. Nobody is fixing it, or it is not fixable by a retry."
+
   - name: testops-pipelines
     rules:
       - alert: PipelineStale
