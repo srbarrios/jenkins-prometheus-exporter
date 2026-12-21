@@ -153,7 +153,7 @@ Facts that Jenkins knows about every build, exposed as labels on all the job met
 
 | Key | Default | Description |
 |---|---|---|
-| `agent` | *(off)* | Name of the label that holds the agent (node) that ran the build, e.g. `agent`. The built-in node is shown as `built-in` |
+| `agent` | *(off)* | Name of the label that holds the agent (node) that ran the build, e.g. `agent`. The built-in node is shown as `built-in`; `unknown` when it cannot be read. Freestyle builds report it directly; for **Pipeline** builds the exporter reads the first `Running on <agent> in ...` line of the console log (one small extra request per build, only the start of the log is read) |
 | `agent_aliases` | `[]` | `match` (regex) / `as` pairs that rewrite agent names, to keep the values bounded when agents are ephemeral. `as` may use `$1`... |
 
 ```yaml

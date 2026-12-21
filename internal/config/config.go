@@ -259,15 +259,19 @@ const (
 
 // BuildFacts are the facts about a build that can become labels.
 type BuildFacts struct {
-	Node  string
-	Cause string
+	Node      string
+	NodeKnown bool
+	Cause     string
 }
 
 // builtInNode is how the node that runs builds on the controller itself is shown.
 const builtInNode = "built-in"
 
 // AgentName is the label value for the agent that ran a build.
-func (c *Config) AgentName(raw string) string {
+func (c *Config) AgentName(raw string, known bool) string {
+	if !known {
+		return "unknown"
+	}
 	if raw == "" {
 		return builtInNode
 	}
@@ -291,7 +295,7 @@ func (c *Config) WithBuildLabels(params map[string]string, f BuildFacts) map[str
 		out[k] = v
 	}
 	if c.BuildLabels.Agent != "" {
-		out[ParamAgent] = c.AgentName(f.Node)
+		out[ParamAgent] = c.AgentName(f.Node, f.NodeKnown)
 	}
 	if c.BuildLabels.Cause != "" {
 		out[ParamCause] = f.Cause

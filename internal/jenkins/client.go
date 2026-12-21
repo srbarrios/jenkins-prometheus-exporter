@@ -213,6 +213,7 @@ type Build struct {
 	Params    map[string]string
 	Revision  string // SCM revision (git SHA), if reported
 	Node      string // agent that ran the build ("" for the built-in node)
+	NodeKnown bool   // false for Pipeline builds until their log is read (they have no builtOn)
 	Cause     string // why it started: timer, scm, user, upstream, replay, remote or other
 }
 
@@ -266,12 +267,12 @@ func causeOf(causes []causeJSON) string {
 }
 
 type buildJSON struct {
-	Number    int    `json:"number"`
-	Result    string `json:"result"`
-	Timestamp int64  `json:"timestamp"`
-	Duration  int64  `json:"duration"`
-	Building  bool   `json:"building"`
-	BuiltOn   string `json:"builtOn"`
+	Number    int     `json:"number"`
+	Result    string  `json:"result"`
+	Timestamp int64   `json:"timestamp"`
+	Duration  int64   `json:"duration"`
+	Building  bool    `json:"building"`
+	BuiltOn   *string `json:"builtOn"` // only freestyle builds have it
 	Actions   []struct {
 		Parameters []struct {
 			Name  string `json:"name"`
@@ -301,8 +302,10 @@ func (c *Client) Builds(ctx context.Context, jobPath string, n int) ([]Build, er
 			Timestamp: time.UnixMilli(b.Timestamp),
 			Duration:  time.Duration(b.Duration) * time.Millisecond,
 			Building:  b.Building,
-			Node:      b.BuiltOn,
 			Params:    map[string]string{},
+		}
+		if b.BuiltOn != nil {
+			nb.Node, nb.NodeKnown = *b.BuiltOn, true
 		}
 		var causes []causeJSON
 		for _, a := range b.Actions {
@@ -394,6 +397,11 @@ type Stage struct {
 type Stages struct {
 	Stages []Stage
 	Queue  time.Duration
+
+	// Node is the agent of the first stage that reports one ("" = built-in
+	// node). NodeKnown is false when no stage says where it ran.
+	Node      string
+	NodeKnown bool
 }
 
 // Stages fetches the pipeline stages of a build. ErrNotFound if the job is
@@ -402,10 +410,11 @@ func (c *Client) Stages(ctx context.Context, buildPath string) (*Stages, error) 
 	var raw struct {
 		QueueDurationMillis int64 `json:"queueDurationMillis"`
 		Stages              []struct {
-			Name           string `json:"name"`
-			Status         string `json:"status"`
-			DurationMillis int64  `json:"durationMillis"`
-			PauseMillis    int64  `json:"pauseDurationMillis"`
+			Name           string  `json:"name"`
+			Status         string  `json:"status"`
+			DurationMillis int64   `json:"durationMillis"`
+			PauseMillis    int64   `json:"pauseDurationMillis"`
+			ExecNode       *string `json:"execNode"`
 		} `json:"stages"`
 	}
 	if err := c.getJSON(ctx, buildPath+"/wfapi/describe", nil, &raw); err != nil {
@@ -416,6 +425,9 @@ func (c *Client) Stages(ctx context.Context, buildPath string) (*Stages, error) 
 		d := s.DurationMillis - s.PauseMillis // exclude time waiting for human input
 		if d < 0 {
 			d = 0
+		}
+		if s.ExecNode != nil && (!out.NodeKnown || (out.Node == "" && *s.ExecNode != "")) {
+			out.Node, out.NodeKnown = *s.ExecNode, true
 		}
 		out.Stages = append(out.Stages, Stage{Name: s.Name, Status: s.Status, Duration: time.Duration(d) * time.Millisecond})
 	}
@@ -493,4 +505,52 @@ func (c *Client) Nodes(ctx context.Context) ([]Node, error) {
 		out = append(out, n)
 	}
 	return out, nil
+}
+
+// ------------------------------------------------------------- agent of a run
+
+var runningOn = regexp.MustCompile(`Running on (\S+) in `)
+
+// BuiltInName is how Jenkins prints the controller in the log of a Pipeline.
+const BuiltInName = "Jenkins"
+
+// NodeFromLog finds the agent a Pipeline build ran on from the first "Running
+// on <agent> in <workspace>" line of its console log. Pipeline builds have no
+// builtOn, and the execNode of the stage view is empty for declarative
+// pipelines, so the log is the only place that always says it. Only the start
+// of the log is read. The built-in node is returned as "".
+func (c *Client) NodeFromLog(ctx context.Context, buildPath string) (string, bool, error) {
+	u := *c.base
+	u.Path = strings.TrimRight(u.Path, "/") + buildPath + "/consoleText"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return "", false, err
+	}
+	req.Header.Set("User-Agent", c.ua)
+	if c.user != "" {
+		req.SetBasicAuth(c.user, c.tok)
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return "", false, err
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return "", false, ErrNotFound
+	case resp.StatusCode >= 400:
+		return "", false, fmt.Errorf("GET %s: %s", u.Path, resp.Status)
+	}
+	head, err := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
+	if err != nil && len(head) == 0 {
+		return "", false, err
+	}
+	m := runningOn.FindSubmatch(head)
+	if m == nil {
+		return "", false, nil
+	}
+	if name := string(m[1]); name != BuiltInName {
+		return name, true, nil
+	}
+	return "", true, nil
 }

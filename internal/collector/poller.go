@@ -180,7 +180,8 @@ func (c *Collector) processJob(ctx context.Context, job jenkins.Job) error {
 	c.m.BuildsRunning.DeletePartialMatch(prometheus.Labels{"jenkins_job": job.FullName})
 	for _, b := range builds {
 		if b.Building {
-			c.m.BuildsRunning.WithLabelValues(c.m.Dims(job.FullName, cls.Type, cls, c.cfg.WithBuildLabels(b.Params, config.BuildFacts{Node: b.Node, Cause: b.Cause}))...).Inc()
+			c.resolveNode(ctx, job.Path+"/"+strconv.Itoa(b.Number), &b, nil)
+			c.m.BuildsRunning.WithLabelValues(c.m.Dims(job.FullName, cls.Type, cls, c.cfg.WithBuildLabels(b.Params, config.BuildFacts{Node: b.Node, NodeKnown: b.NodeKnown, Cause: b.Cause}))...).Inc()
 		}
 	}
 
@@ -231,7 +232,6 @@ func (c *Collector) processJob(ctx context.Context, job jenkins.Job) error {
 //	count:  update counters/histograms (build is being seen for the first time)
 //	latest: refresh the "last build" gauges
 func (c *Collector) ingest(ctx context.Context, job jenkins.Job, cls config.Classification, st *jobState, b jenkins.Build, count, latest bool) error {
-	b.Params = c.cfg.WithBuildLabels(b.Params, config.BuildFacts{Node: b.Node, Cause: b.Cause})
 	path := job.Path + "/" + strconv.Itoa(b.Number)
 
 	var stages *jenkins.Stages
@@ -246,6 +246,8 @@ func (c *Collector) ingest(ctx context.Context, job jenkins.Job, cls config.Clas
 			return err
 		}
 	}
+	c.resolveNode(ctx, path, &b, stages)
+	b.Params = c.cfg.WithBuildLabels(b.Params, config.BuildFacts{Node: b.Node, NodeKnown: b.NodeKnown, Cause: b.Cause})
 	var report *jenkins.TestReport
 	if *c.cfg.Tests.Enabled {
 		r, err := c.cli.TestReport(ctx, path)
@@ -443,4 +445,23 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n]
+}
+
+// resolveNode fills in the agent of a Pipeline build, which has no builtOn. It
+// costs a request, so it only happens when the agent label is switched on.
+func (c *Collector) resolveNode(ctx context.Context, path string, b *jenkins.Build, stages *jenkins.Stages) {
+	if b.NodeKnown || c.cfg.BuildLabels.Agent == "" {
+		return
+	}
+	if stages != nil && stages.Node != "" { // a stage that names its node
+		b.Node, b.NodeKnown = stages.Node, true
+		return
+	}
+	node, ok, err := c.cli.NodeFromLog(ctx, path)
+	switch {
+	case err == nil && ok:
+		b.Node, b.NodeKnown = node, true
+	case err != nil && !errors.Is(err, jenkins.ErrNotFound):
+		c.log.Debug("could not read the agent of a build", "build", path, "err", err)
+	}
 }
