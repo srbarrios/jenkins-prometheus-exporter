@@ -49,6 +49,16 @@ Point the exporter at `http://localhost:8081` with a rule such as `{match: "e2e"
 
 This run confirmed the client against Jenkins 2.541.3: job-tree discovery through folders, build parameters, the JUnit `testReport` and the Stage View `wfapi`.
 
+The signals added in v0.3 have their own seeder, run after `seed.py` (it needs `docker` to start an inbound agent, so run it where Docker is available, for example with `sudo`):
+
+```bash
+python3 hack/real-jenkins/seed_signals.py http://localhost:8081 --agent-docker
+```
+
+It creates a second node (`agent-1`), a job with a cron trigger, a job that starts another one (`build job:`), failures with timeout, connection and assertion messages, and a burst of builds that is larger than the executors, so the queue fills. With `build_labels: {agent: agent, cause: trigger}` the exporter should show builds on `agent-1` and `built-in`, triggers `user`, `timer` and `upstream`, causes `timeout`, `connection` and `assertion`, and `testops_jenkins_queue_items{state="waiting"}` above zero while the burst runs.
+
+Running it against Jenkins 2.541.3 found two things the simulated server had hidden: Pipeline builds have no `builtOn` (and the `execNode` of declarative stages is empty), so the agent of a Pipeline build is read from the first `Running on <agent> in ...` line of its console log; and identical parameterised builds in the queue are merged, so a queue test needs distinct parameters.
+
 ## Releases
 
 Pushing a version tag publishes a release (see [`release.yml`](../.github/workflows/release.yml)):

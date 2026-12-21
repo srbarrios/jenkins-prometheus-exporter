@@ -122,7 +122,7 @@ Built as an end-to-end observability and quality-engineering piece:
 
 ## Project status
 
-Tested with unit tests against a simulated Jenkins and verified once against a real Jenkins 2.541.3 with the JUnit and Pipeline Stage View plugins ([how to repeat it](docs/development.md#validation-against-a-real-jenkins)). It has not run against a large production installation yet, and metric names may still change before a 1.0. Known limits are listed in [Running it for real](docs/production.md#known-limits).
+Tested with unit tests against a simulated Jenkins and verified against a real Jenkins 2.541.3 (Pipeline, JUnit, Stage View: discovery, parameters, test reports, stages, queue and executors, agents, triggers, failure messages and recovery) ([how to repeat it](docs/development.md#validation-against-a-real-jenkins)). It has not run against a large production installation yet, and metric names may still change before a 1.0. Known limits are listed in [Running it for real](docs/production.md#known-limits).
 
 ## Origins
 
