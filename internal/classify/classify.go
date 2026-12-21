@@ -41,6 +41,7 @@ const (
 	AlwaysFailing      Reason = "always_failing"        // failed in every observed build
 	TooEarly           Reason = "too_early"             // just started failing: not enough history
 	Mixed              Reason = "mixed"                 // failed again after recovering; unclear yet
+	InfraErrors        Reason = "infra_errors"          // most failures were timeouts, refused connections...
 )
 
 // Outcome is one execution of a test, oldest first in a history.
@@ -48,6 +49,9 @@ type Outcome struct {
 	Fail bool
 	// Rev is the code revision of the build ("" when unknown).
 	Rev string
+	// Infra marks a failure whose error message points at the infrastructure
+	// (timeout, connection refused, out of memory...) and not at the test.
+	Infra bool
 }
 
 // Params are the thresholds of the rules, expressed in builds.
@@ -58,11 +62,13 @@ type Params struct {
 	ClusterMaxStreak    int     // longest burst still considered a flaky cluster
 	SporadicMaxRate     float64 // failure rate below which isolated failures are "sporadic"
 	EnvironmentalMin    int     // builds needed to call an always-failing test environmental
+	InfraMinFailures    int     // failures needed before their error messages can make a test environmental
+	InfraShare          float64 // share of failures with an infrastructure error that makes a test environmental
 }
 
 // DefaultParams are the defaults used by the exporter.
 func DefaultParams() Params {
-	return Params{FlakyMinFlips: 3, FixedAfter: 20, RegressionMinStreak: 3, ClusterMaxStreak: 6, SporadicMaxRate: 0.3, EnvironmentalMin: 10}
+	return Params{FlakyMinFlips: 3, FixedAfter: 20, RegressionMinStreak: 3, ClusterMaxStreak: 6, SporadicMaxRate: 0.3, EnvironmentalMin: 10, InfraMinFailures: 3, InfraShare: 0.8}
 }
 
 // Stats are the numbers the verdict is based on.
@@ -75,6 +81,7 @@ type Stats struct {
 	FailStreak        int     `json:"fail_streak"`         // consecutive failures ending now
 	PassStreak        int     `json:"pass_streak"`         // consecutive passes ending now
 	MaxFailStreak     int     `json:"max_fail_streak"`
+	InfraFailures     int     `json:"infra_failures,omitempty"` // failures whose error message points at the infrastructure
 }
 
 // Result is the verdict for one test.
@@ -95,6 +102,9 @@ func Compute(h []Outcome) Stats {
 	for i, o := range h {
 		if o.Fail {
 			s.Failures++
+			if o.Infra {
+				s.InfraFailures++
+			}
 			streak++
 			if streak > s.MaxFailStreak {
 				s.MaxFailStreak = streak
@@ -141,6 +151,12 @@ func Classify(h []Outcome, p Params) Result {
 	if passing && s.PassStreak >= p.FixedAfter {
 		return res(Fixed, 0, Healed,
 			fmt.Sprintf("Has passed the last %d builds after earlier failures.", s.PassStreak))
+	}
+	// 2b. The error messages say it is the infrastructure (timeouts, refused
+	// connections...): the test is fine, the environment is not.
+	if p.InfraMinFailures > 0 && s.Failures >= p.InfraMinFailures && float64(s.InfraFailures) >= p.InfraShare*float64(s.Failures) {
+		return res(Environmental, 0, InfraErrors,
+			fmt.Sprintf("%d of %d failures were infrastructure errors (timeouts, connection or resource problems): the environment, not the test or the code.", s.InfraFailures, s.Failures))
 	}
 	// 3. Failing in a row now, and never flipping on identical code: a regression.
 	if !passing && s.FailStreak >= p.RegressionMinStreak && s.SameRevisionFlips == 0 {

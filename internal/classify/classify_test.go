@@ -82,3 +82,32 @@ func TestEmptyHistoryIsHealthy(t *testing.T) {
 		t.Fatalf("got %s", r.Pattern)
 	}
 }
+
+func TestInfraErrorsRule(t *testing.T) {
+	p := DefaultParams()
+	mk := func(pattern string, infra string) []Outcome {
+		var h []Outcome
+		for i, c := range pattern {
+			h = append(h, Outcome{Fail: c == 'F', Rev: string(rune('a' + i/2)), Infra: c == 'F' && infra[i] == 'I'})
+		}
+		return h
+	}
+	// flips on identical code would be flaky, but 4 of 4 failures are timeouts
+	got := Classify(mk("PFPFPFPF", "-I-I-I-I"), p)
+	if got.Pattern != Environmental || got.Reason != InfraErrors || got.Stats.InfraFailures != 4 {
+		t.Errorf("all infra: %s/%s %+v", got.Pattern, got.Reason, got.Stats)
+	}
+	// 3 of 4 is below the 80% share: stays flaky
+	if got := Classify(mk("PFPFPFPF", "-I-I-I-A"), p); got.Pattern != Flaky {
+		t.Errorf("75%% infra: %s, want flaky", got.Pattern)
+	}
+	// too few failures to trust the messages
+	if got := Classify(mk("PFPFPPPP", "-I-I----"), p); got.Reason == InfraErrors {
+		t.Errorf("two failures must not be enough: %s", got.Reason)
+	}
+	// healed tests stay fixed, whatever they failed with
+	h := mk("FFFF"+"PPPPPPPPPPPPPPPPPPPP", "IIII"+"--------------------")
+	if got := Classify(h, p); got.Pattern != Fixed {
+		t.Errorf("healed: %s, want fixed", got.Pattern)
+	}
+}

@@ -58,6 +58,7 @@ type persistedHist struct {
 	Out    string            `json:"out"`
 	Rev    []int             `json:"rev,omitempty"`
 	Seen   int               `json:"seen,omitempty"`
+	Cause  string            `json:"cause,omitempty"`
 }
 
 type persisted struct {
@@ -95,9 +96,10 @@ func newState(path string) (*State, error) {
 		js := &jobState{LastBuild: pj.LastBuild, Revision: pj.Revision, hasReport: pj.HasReport, failed: map[string]struct{}{},
 			hist: map[string]*testHist{}, reports: pj.Reports, recent: pj.Recent, red: pj.Red}
 		for key, ph := range pj.Hist {
-			th := &testHist{Type: ph.Type, Labels: ph.Labels, Seen: ph.Seen, Out: make([]classify.Outcome, len(ph.Out))}
+			th := &testHist{Type: ph.Type, Labels: ph.Labels, Seen: ph.Seen, LastCause: ph.Cause, Out: make([]classify.Outcome, len(ph.Out))}
 			for i, c := range ph.Out {
-				th.Out[i].Fail = c == 'F'
+				th.Out[i].Fail = c == 'F' || c == 'I'
+				th.Out[i].Infra = c == 'I'
 				if i < len(ph.Rev) && ph.Rev[i] >= 0 && ph.Rev[i] < len(pj.Revs) {
 					th.Out[i].Rev = pj.Revs[ph.Rev[i]]
 				}
@@ -161,7 +163,7 @@ func (s *State) save() error {
 			pj.Hist = make(map[string]persistedHist, len(js.hist))
 			revIdx := map[string]int{}
 			for key, th := range js.hist {
-				ph := persistedHist{Type: th.Type, Labels: th.Labels, Seen: th.Seen, Out: historyString(th.Out)}
+				ph := persistedHist{Type: th.Type, Labels: th.Labels, Seen: th.Seen, Cause: th.LastCause, Out: persistString(th.Out)}
 				known := false
 				idx := make([]int, len(th.Out))
 				for i, o := range th.Out {

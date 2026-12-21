@@ -96,6 +96,57 @@ type Tests struct {
 	RevisionParam string `yaml:"revision_param"` // build parameter used as revision when SCM data is absent
 
 	Classification VerdictConfig `yaml:"classification"`
+	FailureCauses  FailureCauses `yaml:"failure_causes"`
+}
+
+// FailureCauses groups the error messages of failed tests into a few causes
+// (timeout, connection, assertion...). The first rule that matches wins. With
+// no rules a built-in list is used. Infra marks causes that point at the
+// infrastructure; they feed the verdict of the test.
+type FailureCauses struct {
+	Enabled *bool       `yaml:"enabled"`
+	Rules   []CauseRule `yaml:"rules"`
+}
+
+// CauseRule maps an error message pattern to a cause.
+type CauseRule struct {
+	Cause string `yaml:"cause"`
+	Match string `yaml:"match"`
+	Infra bool   `yaml:"infra"`
+
+	re *regexp.Regexp
+}
+
+// CauseNone is used for a failure that carries no error message.
+const CauseNone = "unknown"
+
+// CauseOtherName is used when no rule matches.
+const CauseOtherName = "other"
+
+var defaultCauseRules = []CauseRule{
+	{Cause: "out_of_memory", Match: `(?i)out ?of ?memory|java heap space|\bOOM\b`, Infra: true},
+	{Cause: "timeout", Match: `(?i)timed?[ -]?out|deadline exceeded`, Infra: true},
+	{Cause: "connection", Match: `(?i)connection (refused|reset|closed|aborted)|ECONNREFUSED|ECONNRESET|broken pipe|unreachable|no route to host|ConnectException|socket hang up`, Infra: true},
+	{Cause: "dns", Match: `(?i)unknown ?host|name or service not known|could not resolve|getaddrinfo|ENOTFOUND`, Infra: true},
+	{Cause: "server_error", Match: `(?i)internal server error|bad gateway|service unavailable|gateway time-?out|(http|status)( status)?( code)?:? ?50[0234]\b`, Infra: true},
+	{Cause: "disk", Match: `(?i)no space left|disk (is )?full`, Infra: true},
+	{Cause: "element_not_found", Match: `(?i)no such element|element (not found|not interactable)|stale ?element|unable to locate`},
+	{Cause: "assertion", Match: `(?i)assert|expected|comparison ?failure|to (be|equal)`},
+}
+
+// FailureCause returns the cause of a failure message and whether it points at
+// the infrastructure.
+func (c *Config) FailureCause(msg string) (string, bool) {
+	if strings.TrimSpace(msg) == "" {
+		return CauseNone, false
+	}
+	for i := range c.Tests.FailureCauses.Rules {
+		r := &c.Tests.FailureCauses.Rules[i]
+		if r.re.MatchString(msg) {
+			return r.Cause, r.Infra
+		}
+	}
+	return CauseOtherName, false
 }
 
 // VerdictConfig tunes the verdict (flaky, regression, fixed, environmental)
@@ -109,6 +160,8 @@ type VerdictConfig struct {
 	ClusterMaxStreak    int     `yaml:"cluster_max_streak"`       // longest failure burst still treated as a flaky cluster
 	SporadicMaxRate     float64 `yaml:"sporadic_max_rate"`        // failure rate under which isolated failures are "sporadic"
 	EnvironmentalMin    int     `yaml:"environmental_min_builds"` // builds needed to call an always-failing test environmental
+	InfraMinFailures    int     `yaml:"infra_min_failures"`       // failures needed before error messages can make a test environmental
+	InfraShare          float64 `yaml:"infra_share"`              // share of infrastructure errors among the failures that makes it environmental
 }
 
 // Params converts the settings into the rule thresholds of package classify.
@@ -120,6 +173,8 @@ func (c VerdictConfig) Params() classify.Params {
 		ClusterMaxStreak:    c.ClusterMaxStreak,
 		SporadicMaxRate:     c.SporadicMaxRate,
 		EnvironmentalMin:    c.EnvironmentalMin,
+		InfraMinFailures:    c.InfraMinFailures,
+		InfraShare:          c.InfraShare,
 	}
 }
 
@@ -150,6 +205,12 @@ func (c *VerdictConfig) applyDefaults() error {
 	if c.EnvironmentalMin == 0 {
 		c.EnvironmentalMin = d.EnvironmentalMin
 	}
+	if c.InfraMinFailures == 0 {
+		c.InfraMinFailures = d.InfraMinFailures
+	}
+	if c.InfraShare == 0 {
+		c.InfraShare = d.InfraShare
+	}
 	switch {
 	case c.Window < 5 || c.Window > 500:
 		return fmt.Errorf("tests.classification.window must be between 5 and 500 builds")
@@ -159,6 +220,8 @@ func (c *VerdictConfig) applyDefaults() error {
 		return fmt.Errorf("tests.classification.sporadic_max_rate must be in (0, 1]")
 	case c.FixedAfter > c.Window:
 		return fmt.Errorf("tests.classification.fixed_after (%d) cannot exceed window (%d)", c.FixedAfter, c.Window)
+	case c.InfraMinFailures < 1 || c.InfraShare <= 0 || c.InfraShare > 1:
+		return fmt.Errorf("tests.classification.infra_min_failures must be positive and infra_share in (0, 1]")
 	case c.EnvironmentalMin > c.Window:
 		return fmt.Errorf("tests.classification.environmental_min_builds (%d) cannot exceed window (%d)", c.EnvironmentalMin, c.Window)
 	}
@@ -334,6 +397,13 @@ func (c *Config) finish() error {
 		t := true
 		c.Tests.Enabled = &t
 	}
+	if c.Tests.FailureCauses.Enabled == nil {
+		t := true
+		c.Tests.FailureCauses.Enabled = &t
+	}
+	if len(c.Tests.FailureCauses.Rules) == 0 {
+		c.Tests.FailureCauses.Rules = append([]CauseRule(nil), defaultCauseRules...)
+	}
 	if c.Tests.TopSlowest == 0 {
 		c.Tests.TopSlowest = 20
 	}
@@ -397,6 +467,18 @@ func (c *Config) finish() error {
 		}
 		if s.re, err = regexp.Compile(s.Match); err != nil {
 			return fmt.Errorf("suites[%d].match: %w", i, err)
+		}
+	}
+	for i := range c.Tests.FailureCauses.Rules {
+		r := &c.Tests.FailureCauses.Rules[i]
+		if r.Cause == "" || r.Match == "" || !labelRe.MatchString(r.Cause) {
+			return fmt.Errorf("tests.failure_causes.rules[%d]: cause (letters, digits, _) and match are required", i)
+		}
+		if r.Cause == CauseNone || r.Cause == CauseOtherName {
+			return fmt.Errorf("tests.failure_causes.rules[%d]: %q is reserved", i, r.Cause)
+		}
+		if r.re, err = regexp.Compile(r.Match); err != nil {
+			return fmt.Errorf("tests.failure_causes.rules[%d].match: %w", i, err)
 		}
 	}
 	for i := range c.BuildLabels.AgentAliases {

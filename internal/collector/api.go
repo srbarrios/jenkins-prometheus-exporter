@@ -20,6 +20,10 @@ type TestEntry struct {
 	Test       string            `json:"test"`
 	classify.Result
 
+	// LastFailureCause is the cause found in the error message of the latest
+	// failure (timeout, connection, assertion... or "unknown").
+	LastFailureCause string `json:"last_failure_cause,omitempty"`
+
 	// History is the recent outcomes, oldest first: "PPFPF" (P=pass, F=fail).
 	History string `json:"history,omitempty"`
 	// Revisions has one entry per outcome of History; "" when unknown.
@@ -69,7 +73,7 @@ func (c *Collector) Tests(f TestFilter) []TestEntry {
 				continue
 			}
 			class, test := splitTestKey(key)
-			e := TestEntry{JenkinsJob: name, Type: th.Type, Labels: th.Labels, Class: class, Test: test, Result: res}
+			e := TestEntry{JenkinsJob: name, Type: th.Type, Labels: th.Labels, Class: class, Test: test, Result: res, LastFailureCause: th.LastCause}
 			if f.History {
 				e.History = historyString(th.Out)
 				for _, o := range th.Out {
