@@ -3053,6 +3053,122 @@
       }
     },
     {
+      "type": "bargauge",
+      "title": "Pass rate by agent",
+      "description": "A test that fails on one machine only points at that machine, not at the test. Needs `build_labels.agent: agent` in the exporter configuration.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (agent)(increase(testops_tests_total{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\",status=\"passed\"}[$__range])) / sum by (agent)(increase(testops_tests_total{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\",status=~\"passed|failed\"}[$__range]))",
+          "legendFormat": "{{agent}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.85
+              },
+              {
+                "color": "green",
+                "value": 0.95
+              }
+            ]
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "basic",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 129
+      },
+      "id": 40,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Failed tests by agent",
+      "description": "Needs `build_labels.agent: agent`.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (agent)(increase(testops_tests_total{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\",status=\"failed\"}[$__rate_interval]))",
+          "legendFormat": "{{agent}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": 3600000,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 129
+      },
+      "id": 41,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
       "type": "table",
       "title": "Top failing tests by version",
       "description": "A test failing only on one version points to a regression; failing everywhere points to the test.",
@@ -3124,9 +3240,9 @@
         "h": 10,
         "w": 14,
         "x": 0,
-        "y": 129
+        "y": 137
       },
-      "id": 40,
+      "id": 42,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3241,9 +3357,9 @@
         "h": 10,
         "w": 10,
         "x": 14,
-        "y": 129
+        "y": 137
       },
-      "id": 41,
+      "id": 43,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3293,9 +3409,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 139
+        "y": 147
       },
-      "id": 42,
+      "id": 44,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3345,9 +3461,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 139
+        "y": 147
       },
-      "id": 43,
+      "id": 45,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3356,13 +3472,13 @@
     {
       "type": "row",
       "title": "Pipeline stages: where does the time go?",
-      "id": 44,
+      "id": 46,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 147
+        "y": 155
       },
       "panels": []
     },
@@ -3410,9 +3526,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 148
+        "y": 156
       },
-      "id": 45,
+      "id": 47,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3462,9 +3578,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 148
+        "y": 156
       },
-      "id": 46,
+      "id": 48,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3516,9 +3632,9 @@
         "h": 9,
         "w": 10,
         "x": 0,
-        "y": 157
+        "y": 165
       },
-      "id": 47,
+      "id": 49,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3590,9 +3706,9 @@
         "h": 9,
         "w": 14,
         "x": 10,
-        "y": 157
+        "y": 165
       },
-      "id": 48,
+      "id": 50,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3707,9 +3823,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 166
+        "y": 174
       },
-      "id": 49,
+      "id": 51,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3835,9 +3951,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 166
+        "y": 174
       },
-      "id": 50,
+      "id": 52,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3894,9 +4010,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 175
+        "y": 183
       },
-      "id": 51,
+      "id": 53,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3952,9 +4068,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 175
+        "y": 183
       },
-      "id": 52,
+      "id": 54,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
