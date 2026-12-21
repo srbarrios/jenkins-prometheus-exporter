@@ -153,7 +153,7 @@ The demo (4 jobs, ~260 tests) exports about 2,500 series.
 |---|---|---|
 | Standalone exporter (pull) | Works with any Jenkins, no plugin or Jenkinsfile change, easy to adopt | A Jenkins plugin (couples to Jenkins versions); pushing from pipelines via Pushgateway (every team must edit pipelines) |
 | Prometheus / OpenMetrics format | The de-facto standard; Grafana, Alertmanager, VictoriaMetrics, Mimir and the OpenTelemetry Collector (`prometheus` receiver) all speak it | Native OTLP: would need a collector anyway for most setups |
-| Counters + histograms instead of "last build" gauges | Allows `rate()`, `increase()` and percentiles over any time window | The old exporter's per-build gauges, which cannot be aggregated |
+| Counters + histograms instead of "last build" gauges | Allows `rate()`, `increase()` and percentiles over any time window | The old exporter's per-build gauges: good for browsing builds, but series grow with every build and windows need extra queries |
 | Own label `jenkins_job` | `job` is overwritten by Prometheus at scrape time (`exported_job`) | `honor_labels: true` would leak a configuration requirement to users |
 | `net/http` + `encoding/json` instead of a Jenkins SDK | Four endpoints; fewer dependencies; full control of the `tree=` query to keep responses small | `gojenkins` |
 | Fake Jenkins in the repo | Deterministic tests *and* a demo anybody can run in one command | Recorded fixtures (rot quickly), a real Jenkins in CI (slow, heavy) |
