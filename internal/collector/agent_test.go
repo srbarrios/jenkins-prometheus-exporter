@@ -66,3 +66,36 @@ func TestAgentLabelClashIsRejected(t *testing.T) {
 		t.Fatalf("expected a clash error, got %v", err)
 	}
 }
+
+func TestCauseLabel(t *testing.T) {
+	e := newEnvYAML(t, "", `
+build_labels:
+  cause: trigger
+`)
+	for _, cause := range []string{
+		"hudson.triggers.TimerTrigger$TimerTriggerCause", "hudson.triggers.TimerTrigger$TimerTriggerCause",
+		"hudson.model.Cause$UserIdCause", "hudson.triggers.SCMTrigger$SCMTriggerCause", "",
+	} {
+		e.srv.AddBuild("shop/e2e", fakejenkins.Build{Result: "SUCCESS", Duration: time.Second, Cause: cause, NoStages: true, NoTests: true})
+	}
+	c := e.collector(t)
+	poll(t, c)
+	for cause, want := range map[string]float64{"timer": 2, "user": 1, "scm": 1, "other": 1} {
+		if got := sum(t, c, "testops_builds_total", map[string]string{"trigger": cause}); got != want {
+			t.Errorf("builds triggered by %s = %v, want %v", cause, got, want)
+		}
+	}
+}
+
+func TestAgentAndCauseTogether(t *testing.T) {
+	e := newEnvYAML(t, "", `
+build_labels: {agent: agent, cause: trigger}
+`)
+	e.srv.AddBuild("shop/e2e", fakejenkins.Build{Result: "SUCCESS", Duration: time.Second, Node: "a1",
+		Cause: "hudson.model.Cause$UserIdCause", NoStages: true, NoTests: true})
+	c := e.collector(t)
+	poll(t, c)
+	if got := sum(t, c, "testops_builds_total", map[string]string{"agent": "a1", "trigger": "user"}); got != 1 {
+		t.Errorf("builds = %v, want 1", got)
+	}
+}

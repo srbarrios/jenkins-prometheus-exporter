@@ -173,6 +173,10 @@ type BuildLabels struct {
 	// Values must stay bounded: use AgentAliases for ephemeral agents.
 	Agent        string  `yaml:"agent"`
 	AgentAliases []Alias `yaml:"agent_aliases"`
+
+	// Cause is the label that holds why the build started: timer, scm, user,
+	// upstream, replay, remote or other (always bounded).
+	Cause string `yaml:"cause"`
 }
 
 // Alias rewrites a value that matches Match to As. As may use $1, $2...
@@ -185,7 +189,16 @@ type Alias struct {
 
 // Synthetic build parameters: the collector stores facts about a build under
 // these names so that the usual parameter-to-label mapping applies to them.
-const ParamAgent = "@agent"
+const (
+	ParamAgent = "@agent"
+	ParamCause = "@cause"
+)
+
+// BuildFacts are the facts about a build that can become labels.
+type BuildFacts struct {
+	Node  string
+	Cause string
+}
 
 // builtInNode is how the node that runs builds on the controller itself is shown.
 const builtInNode = "built-in"
@@ -206,15 +219,20 @@ func (c *Config) AgentName(raw string) string {
 
 // WithBuildLabels returns the build parameters plus the synthetic ones that
 // are switched on, ready to be used by Classification.Params.
-func (c *Config) WithBuildLabels(params map[string]string, node string) map[string]string {
-	if c.BuildLabels.Agent == "" {
+func (c *Config) WithBuildLabels(params map[string]string, f BuildFacts) map[string]string {
+	if c.BuildLabels.Agent == "" && c.BuildLabels.Cause == "" {
 		return params
 	}
-	out := make(map[string]string, len(params)+1)
+	out := make(map[string]string, len(params)+2)
 	for k, v := range params {
 		out[k] = v
 	}
-	out[ParamAgent] = c.AgentName(node)
+	if c.BuildLabels.Agent != "" {
+		out[ParamAgent] = c.AgentName(f.Node)
+	}
+	if c.BuildLabels.Cause != "" {
+		out[ParamCause] = f.Cause
+	}
 	return out
 }
 
@@ -223,6 +241,9 @@ func (c *Config) syntheticParams() map[string]string {
 	out := map[string]string{}
 	if c.BuildLabels.Agent != "" {
 		out[ParamAgent] = c.BuildLabels.Agent
+	}
+	if c.BuildLabels.Cause != "" {
+		out[ParamCause] = c.BuildLabels.Cause
 	}
 	return out
 }

@@ -213,6 +213,56 @@ type Build struct {
 	Params    map[string]string
 	Revision  string // SCM revision (git SHA), if reported
 	Node      string // agent that ran the build ("" for the built-in node)
+	Cause     string // why it started: timer, scm, user, upstream, replay, remote or other
+}
+
+// Build causes (bounded on purpose: they become a label).
+const (
+	CauseTimer    = "timer"
+	CauseSCM      = "scm"
+	CauseUser     = "user"
+	CauseUpstream = "upstream"
+	CauseReplay   = "replay"
+	CauseRemote   = "remote"
+	CauseOther    = "other"
+)
+
+type causeJSON struct {
+	Class string `json:"_class"`
+}
+
+// causeOf reduces the Jenkins causes of a build to one bounded value. The most
+// specific trigger wins: a build started by a person beats the SCM poll that
+// may also be listed.
+func causeOf(causes []causeJSON) string {
+	rank := map[string]int{CauseUser: 6, CauseReplay: 5, CauseUpstream: 4, CauseTimer: 3, CauseSCM: 2, CauseRemote: 1}
+	best := ""
+	for _, c := range causes {
+		k := ""
+		cl := strings.ToLower(c.Class)
+		switch {
+		case strings.Contains(cl, "useridcause") || strings.Contains(cl, "usercause"):
+			k = CauseUser
+		case strings.Contains(cl, "replaycause"):
+			k = CauseReplay
+		case strings.Contains(cl, "upstreamcause"):
+			k = CauseUpstream
+		case strings.Contains(cl, "timertrigger"):
+			k = CauseTimer
+		case strings.Contains(cl, "scmtrigger") || strings.Contains(cl, "githubpush") || strings.Contains(cl, "branchevent") ||
+			strings.Contains(cl, "gitlab") || strings.Contains(cl, "bitbucket") || strings.Contains(cl, "pushcause"):
+			k = CauseSCM
+		case strings.Contains(cl, "remotecause"):
+			k = CauseRemote
+		}
+		if k != "" && rank[k] > rank[best] {
+			best = k
+		}
+	}
+	if best == "" {
+		return CauseOther
+	}
+	return best
 }
 
 type buildJSON struct {
@@ -230,6 +280,7 @@ type buildJSON struct {
 		LastBuiltRevision *struct {
 			SHA1 string `json:"SHA1"`
 		} `json:"lastBuiltRevision"`
+		Causes []causeJSON `json:"causes"`
 	} `json:"actions"`
 }
 
@@ -238,7 +289,7 @@ func (c *Client) Builds(ctx context.Context, jobPath string, n int) ([]Build, er
 	var resp struct {
 		Builds []buildJSON `json:"builds"`
 	}
-	tree := fmt.Sprintf("builds[number,result,timestamp,duration,building,builtOn,actions[parameters[name,value],lastBuiltRevision[SHA1]]]{0,%d}", n)
+	tree := fmt.Sprintf("builds[number,result,timestamp,duration,building,builtOn,actions[parameters[name,value],lastBuiltRevision[SHA1],causes[_class]]]{0,%d}", n)
 	if err := c.getJSON(ctx, jobPath+"/api/json", url.Values{"tree": {tree}}, &resp); err != nil {
 		return nil, err
 	}
@@ -253,7 +304,9 @@ func (c *Client) Builds(ctx context.Context, jobPath string, n int) ([]Build, er
 			Node:      b.BuiltOn,
 			Params:    map[string]string{},
 		}
+		var causes []causeJSON
 		for _, a := range b.Actions {
+			causes = append(causes, a.Causes...)
 			for _, p := range a.Parameters {
 				if p.Name != "" && p.Value != nil {
 					nb.Params[p.Name] = fmt.Sprint(p.Value)
@@ -263,6 +316,7 @@ func (c *Client) Builds(ctx context.Context, jobPath string, n int) ([]Build, er
 				nb.Revision = a.LastBuiltRevision.SHA1
 			}
 		}
+		nb.Cause = causeOf(causes)
 		out = append(out, nb)
 	}
 	return out, nil
