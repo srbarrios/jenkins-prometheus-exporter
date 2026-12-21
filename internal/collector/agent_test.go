@@ -17,7 +17,7 @@ build_labels:
     - {match: '^k8s-agent-[a-z0-9]+$', as: k8s-pod}
 `)
 	add := func(node, status string) {
-		e.srv.AddBuild("shop/e2e", fakejenkins.Build{Result: "SUCCESS", Duration: time.Second, Node: node,
+		e.srv.AddBuild("shop/e2e", fakejenkins.Build{Result: "SUCCESS", Duration: time.Second, Node: node, Freestyle: true,
 			Cases: []fakejenkins.Case{tc("c", "t", status, 1)}, NoStages: true})
 	}
 	add("linux-1", "PASSED")
@@ -91,11 +91,28 @@ func TestAgentAndCauseTogether(t *testing.T) {
 	e := newEnvYAML(t, "", `
 build_labels: {agent: agent, cause: trigger}
 `)
-	e.srv.AddBuild("shop/e2e", fakejenkins.Build{Result: "SUCCESS", Duration: time.Second, Node: "a1",
+	e.srv.AddBuild("shop/e2e", fakejenkins.Build{Result: "SUCCESS", Duration: time.Second, Node: "a1", Freestyle: true,
 		Cause: "hudson.model.Cause$UserIdCause", NoStages: true, NoTests: true})
 	c := e.collector(t)
 	poll(t, c)
 	if got := sum(t, c, "testops_builds_total", map[string]string{"agent": "a1", "trigger": "user"}); got != 1 {
 		t.Errorf("builds = %v, want 1", got)
+	}
+}
+
+// Pipeline builds have no builtOn and declarative stages report no execNode: the
+// agent comes from the first "Running on" line of the console log.
+func TestAgentOfPipelineBuildsComesFromTheLog(t *testing.T) {
+	e := newEnvYAML(t, "", "build_labels: {agent: agent}\n")
+	st := []fakejenkins.Stage{{Name: "Test", Status: "SUCCESS", Duration: time.Second}}
+	e.srv.AddBuild("shop/e2e", fakejenkins.Build{Result: "SUCCESS", Duration: time.Second, Node: "agent-1", Stages: st, NoTests: true})
+	e.srv.AddBuild("shop/e2e", fakejenkins.Build{Result: "SUCCESS", Duration: time.Second, Node: "", Stages: st, NoTests: true})
+	e.srv.AddBuild("shop/e2e", fakejenkins.Build{Result: "SUCCESS", Duration: time.Second, Node: "agent-1", NoStages: true, NoTests: true})
+	c := e.collector(t)
+	poll(t, c)
+	for agent, want := range map[string]float64{"agent-1": 2, "built-in": 1, "unknown": 0} {
+		if got := sum(t, c, "testops_builds_total", map[string]string{"agent": agent}); got != want {
+			t.Errorf("builds on %s = %v, want %v", agent, got, want)
+		}
 	}
 }

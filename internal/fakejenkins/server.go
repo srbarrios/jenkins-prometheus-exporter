@@ -47,6 +47,7 @@ type Build struct {
 	NoStages  bool // wfapi answers 404
 	Queue     time.Duration
 	Node      string // agent that ran it ("" = built-in node)
+	Freestyle bool   // report the node as builtOn (freestyle); Pipeline builds only show it in the stages (execNode)
 	Cause     string // Jenkins cause class, e.g. "hudson.triggers.TimerTrigger$TimerTriggerCause"
 }
 
@@ -203,6 +204,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			writeJSON(w, m{"suites": []m{{"cases": b.Cases}}})
+		case "consoleText":
+			node := b.Node
+			if node == "" {
+				node = "Jenkins"
+			}
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = w.Write([]byte("Started by user admin\n[Pipeline] Start of Pipeline\n[Pipeline] node\nRunning on " + node + " in /var/jenkins_home/workspace/" + full + "\n[Pipeline] {\n"))
 		case "wfapi/describe":
 			if b.NoStages {
 				http.NotFound(w, r)
@@ -210,7 +218,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			st := make([]m, 0, len(b.Stages))
 			for _, x := range b.Stages {
-				st = append(st, m{"name": x.Name, "status": x.Status, "durationMillis": x.Duration.Milliseconds(), "pauseDurationMillis": 0})
+				st = append(st, m{"name": x.Name, "status": x.Status, "durationMillis": x.Duration.Milliseconds(), "pauseDurationMillis": 0, "execNode": ""})
 			}
 			writeJSON(w, m{"queueDurationMillis": b.Queue.Milliseconds(), "stages": st})
 		default:
@@ -245,8 +253,12 @@ func (s *Server) writeJob(w http.ResponseWriter, r *http.Request, builds []*Buil
 		if !b.Building && b.Result != "" {
 			result = b.Result
 		}
-		out = append(out, m{"number": b.Number, "result": result, "timestamp": b.Timestamp.UnixMilli(),
-			"duration": b.Duration.Milliseconds(), "building": b.Building, "builtOn": b.Node, "actions": actions})
+		item := m{"number": b.Number, "result": result, "timestamp": b.Timestamp.UnixMilli(),
+			"duration": b.Duration.Milliseconds(), "building": b.Building, "actions": actions}
+		if b.Freestyle {
+			item["builtOn"] = b.Node
+		}
+		out = append(out, item)
 	}
 	writeJSON(w, m{"builds": out})
 }
