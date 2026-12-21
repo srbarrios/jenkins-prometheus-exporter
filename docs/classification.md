@@ -28,6 +28,7 @@ The input is the **history** of the test: one entry per build in which it ran, o
 | 0 | No failure left in the window | fixed (and forgotten) | `healed_window` | 0 |
 | 1 | Failed in **all** builds, at least `environmental_min_builds` (10) | environmental | `always_failing` | 0 |
 | 2 | Passing for the last `fixed_after` (20) builds | fixed | `healed` | 0 |
+| 2b | At least `infra_min_failures` (3) failures and `infra_share` (80%) of them have an **infrastructure error** in their message (timeout, connection refused, out of memory...) | environmental | `infra_errors` | 0 |
 | 3 | Failing for the last `regression_min_streak` (3) builds or more, and it never flipped on identical code | regression | `active_regression` | 0.05 |
 | 4 | Flipped between pass and fail **on the same code revision** (once / twice or more) | flaky | `same_revision_flip` | 0.95 / 1 |
 | 5 | Flipped `flaky_min_flips` (3) times or more, across revisions or without revision data | flaky | `oscillation` | 0.85 |

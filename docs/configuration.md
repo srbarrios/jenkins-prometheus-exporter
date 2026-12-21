@@ -120,8 +120,32 @@ Every test that has failed gets a [verdict](classification.md) after each build,
 | `cluster_max_streak` | `6` | Longest burst of failures still treated as a flaky cluster |
 | `sporadic_max_rate` | `0.3` | Failure rate under which isolated failures are "sporadic" |
 | `environmental_min_builds` | `10` | Builds a test must have failed in every one to be "environmental" |
+| `infra_min_failures` | `3` | Failures needed before their error messages can make a test "environmental" |
+| `infra_share` | `0.8` | Share of failures with an infrastructure error (see `failure_causes`) that makes it "environmental" |
 
 `fixed_after` and `environmental_min_builds` cannot exceed `window`. Set `collector.state_file` so histories survive restarts.
+
+## `tests.failure_causes`
+
+Groups the error message of every failed test into a few **causes**, so you can see *why* tests fail (timeouts and refused connections point at the environment, assertions at the product or the test) and so that a test that mostly fails with infrastructure errors is called `environmental` instead of flaky.
+
+| Key | Default | Description |
+|---|---|---|
+| `enabled` | `true` | Read `errorDetails` of failed cases and count them in `testops_test_failure_causes_total{cause}` |
+| `rules` | built-in list | Ordered list of `{cause, match, infra}`; the first regex that matches the message wins. `infra: true` marks causes that point at the infrastructure. Replaces the built-in list when given |
+
+Built-in causes: `out_of_memory`, `timeout`, `connection`, `dns`, `server_error`, `disk` (infrastructure) and `element_not_found`, `assertion`. A failure that matches none is `other`; one without a message is `unknown`.
+
+```yaml
+tests:
+  failure_causes:
+    rules:
+      - {cause: payment_gateway, match: 'PSP-\d+|payments?.*(timeout|503)', infra: true}
+      - {cause: timeout,         match: '(?i)timed? ?out',                  infra: true}
+      - {cause: assertion,       match: '(?i)assert|expected'}
+```
+
+The series are per cause, never per test, so the cardinality stays small. The latest cause of each test is also in `/api/v1/tests` (`last_failure_cause`).
 
 ## `build_labels`
 

@@ -82,6 +82,10 @@ tests:
     # cluster_max_streak: 6         # longest failure burst seen as a flaky cluster
     # sporadic_max_rate: 0.3        # failure rate under which failures are "sporadic"
     # environmental_min_builds: 10  # builds needed to call an always-failing test environmental
+    # infra_min_failures: 3         # failures before error messages can make a test environmental
+    # infra_share: 0.8              # share of infrastructure errors (timeouts, refused connections...) that does it
+  failure_causes:
+    enabled: true                 # group error messages into causes; override with rules: [{cause, match, infra}]
 
 build_labels:
   # agent: agent                # label with the node that ran each build (bounded values!)
