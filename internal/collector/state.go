@@ -32,6 +32,8 @@ type jobState struct {
 	reports int // builds with a test report that were counted
 
 	recent []recentBuild // newest last, at most collector.recent_builds
+
+	red *redRun // streak of unsuccessful builds, nil while the job is green
 }
 
 type persistedJob struct {
@@ -45,6 +47,7 @@ type persistedJob struct {
 	Hist    map[string]persistedHist `json:"hist,omitempty"`
 
 	Recent []recentBuild `json:"recent,omitempty"`
+	Red    *redRun       `json:"red,omitempty"`
 }
 
 // persistedHist stores a history compactly: "PPFP" for the outcomes and, per
@@ -90,7 +93,7 @@ func newState(path string) (*State, error) {
 	}
 	for name, pj := range p.Jobs {
 		js := &jobState{LastBuild: pj.LastBuild, Revision: pj.Revision, hasReport: pj.HasReport, failed: map[string]struct{}{},
-			hist: map[string]*testHist{}, reports: pj.Reports, recent: pj.Recent}
+			hist: map[string]*testHist{}, reports: pj.Reports, recent: pj.Recent, red: pj.Red}
 		for key, ph := range pj.Hist {
 			th := &testHist{Type: ph.Type, Labels: ph.Labels, Seen: ph.Seen, Out: make([]classify.Outcome, len(ph.Out))}
 			for i, c := range ph.Out {
@@ -152,7 +155,7 @@ func (s *State) save() error {
 	s.mu.Lock()
 	p := persisted{Jobs: map[string]persistedJob{}}
 	for name, js := range s.jobs {
-		pj := persistedJob{LastBuild: js.LastBuild, Revision: js.Revision, HasReport: js.hasReport, Reports: js.reports, Recent: js.recent}
+		pj := persistedJob{LastBuild: js.LastBuild, Revision: js.Revision, HasReport: js.hasReport, Reports: js.reports, Recent: js.recent, Red: js.red}
 		js.mu.RLock()
 		if len(js.hist) > 0 {
 			pj.Hist = make(map[string]persistedHist, len(js.hist))

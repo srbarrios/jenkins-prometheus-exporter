@@ -213,6 +213,7 @@ func (c *Collector) processJob(ctx context.Context, job jenkins.Job) error {
 		st.LastBuild = b.Number
 		c.m.BuildsIngested.Inc()
 	}
+	c.publishRed(job.FullName, cls, st)
 	// Already counted before a restart, but the snapshot gauges are empty.
 	if st.gaugeBuild != newest {
 		for _, b := range done {
@@ -268,6 +269,7 @@ func (c *Collector) ingest(ctx context.Context, job jenkins.Job, cls config.Clas
 		st.gaugeBuild = b.Number
 	}
 	if count {
+		c.trackRecovery(st, b, dims)
 		c.m.BuildsTotal.WithLabelValues(join(dims, result)...).Inc()
 		if b.Duration > 0 {
 			c.m.BuildDuration.WithLabelValues(dims...).Observe(b.Duration.Seconds())
