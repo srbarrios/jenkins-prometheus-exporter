@@ -10,6 +10,7 @@ collector:
 
 build_labels:
   agent: agent
+  cause: trigger
 
 rules:
   - name: e2e

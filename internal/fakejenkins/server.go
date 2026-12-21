@@ -45,6 +45,7 @@ type Build struct {
 	NoStages  bool // wfapi answers 404
 	Queue     time.Duration
 	Node      string // agent that ran it ("" = built-in node)
+	Cause     string // Jenkins cause class, e.g. "hudson.triggers.TimerTrigger$TimerTriggerCause"
 }
 
 // QueueItem is a build waiting in the queue.
@@ -234,6 +235,9 @@ func (s *Server) writeJob(w http.ResponseWriter, r *http.Request, builds []*Buil
 		actions := []m{{"_class": "hudson.model.ParametersAction", "parameters": params}}
 		if b.Revision != "" {
 			actions = append(actions, m{"_class": "hudson.plugins.git.util.BuildData", "lastBuiltRevision": m{"SHA1": b.Revision}})
+		}
+		if b.Cause != "" {
+			actions = append(actions, m{"_class": "hudson.model.CauseAction", "causes": []m{{"_class": b.Cause}}})
 		}
 		var result any
 		if !b.Building && b.Result != "" {

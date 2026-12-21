@@ -137,7 +137,12 @@ build_labels:
   agent: agent
   agent_aliases:
     - {match: '^k8s-agent-[a-z0-9]+$', as: k8s-pod}   # one value for every pod
+  cause: trigger
 ```
+
+`cause` separates scheduled runs from manual ones: a nightly run that is red while the manual runs are green points at drift, not at the last commit. When a build lists several causes the most specific wins (a person beats a commit, an upstream build beats a timer).
+
+| `cause` | *(off)* | Name of the label that holds **why the build started**, e.g. `trigger`. Always one of `timer`, `scm` (commit, push, branch event), `user` (started by a person), `upstream`, `replay`, `remote` or `other`, so it is bounded |
 
 Why it matters: a test that fails only on one machine is an **environmental** problem, not a flaky test. With the label you see it in *Pass rate by agent*. The label also reaches the per-test series, so keep the number of values small (they count against `tests.max_series`). The name must not collide with a label from `rules`.
 
