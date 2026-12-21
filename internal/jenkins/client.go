@@ -331,6 +331,8 @@ type TestCase struct {
 	Status    string  `json:"status"` // PASSED, SKIPPED, FIXED, FAILED, REGRESSION
 	Duration  float64 `json:"duration"`
 	Skipped   bool    `json:"skipped"`
+	// ErrorDetails is the failure message of a failed case (empty otherwise).
+	ErrorDetails string `json:"errorDetails"`
 }
 
 // Passed reports whether the case counts as a pass.
@@ -368,7 +370,7 @@ func (r testReportJSON) flatten(into *[]TestCase) {
 // TestReport fetches the JUnit results of a build. ErrNotFound if none.
 func (c *Client) TestReport(ctx context.Context, buildPath string) (*TestReport, error) {
 	var raw testReportJSON
-	cases := "cases[className,name,status,duration,skipped]"
+	cases := "cases[className,name,status,duration,skipped,errorDetails]"
 	suites := "suites[" + cases + "]"
 	tree := suites + ",childReports[result[" + suites + "]]"
 	if err := c.getJSON(ctx, buildPath+"/testReport/api/json", url.Values{"tree": {tree}}, &raw); err != nil {

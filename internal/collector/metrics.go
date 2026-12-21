@@ -42,6 +42,7 @@ type Metrics struct {
 	// Test level.
 	TestsTotal   *prometheus.CounterVec
 	TestFailures *prometheus.CounterVec
+	FailureCause *prometheus.CounterVec
 	TestRuns     *prometheus.CounterVec
 	TestFlaky    *prometheus.CounterVec
 	TestDuration *prometheus.GaugeVec
@@ -134,6 +135,7 @@ func newMetrics(cfg *config.Config, version string) *Metrics {
 
 	m.TestsTotal = cv("tests_total", "Test cases executed, by status (passed, failed, skipped), summed over builds.", with("status"))
 	m.TestFailures = cv("test_failures_total", "Failures per test case. Only tests that failed at least once are exported.", with("class", "test"))
+	m.FailureCause = cv("test_failure_causes_total", "Failed test executions grouped by the cause found in their error message (timeout, connection, assertion... see tests.failure_causes). Not per test, so the series count stays small.", with("cause"))
 	m.TestRuns = cv("test_runs_total", "Executions per test case, counted since the test first failed (denominator for failure ratio).", with("class", "test"))
 	m.TestFlaky = cv("test_flaky_transitions_total", "Pass/fail flips of a test between consecutive builds of the same code revision.", with("class", "test"))
 	m.TestDuration = gv("test_duration_seconds", "Duration of the slowest tests of the last completed build.", with("class", "test"))

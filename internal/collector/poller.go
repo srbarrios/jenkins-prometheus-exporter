@@ -357,6 +357,12 @@ func (c *Collector) applyTests(job jenkins.Job, cls config.Classification, st *j
 		if !count {
 			continue
 		}
+		var cause string
+		var infra bool
+		if failed && *cfg.Tests.FailureCauses.Enabled {
+			cause, infra = cfg.FailureCause(truncate(tc.ErrorDetails, 4000))
+			c.m.FailureCause.WithLabelValues(join(c.m.Dims(job.FullName, typ, cls, b.Params), cause)...).Inc()
+		}
 		trackKey := job.FullName + keySep + key
 		tracked := c.st.isTracked(trackKey)
 		if failed && !tracked {
@@ -373,7 +379,7 @@ func (c *Collector) applyTests(job jenkins.Job, cls config.Classification, st *j
 		lv := join(dims, tc.ClassName, tc.Name)
 		c.m.TestRuns.WithLabelValues(lv...).Inc()
 		if c.classificationOn() {
-			st.record(key, typ, c.labelMap(dims), classify.Outcome{Fail: failed, Rev: revision}, cfg.Tests.Classification.Window)
+			st.record(key, typ, c.labelMap(dims), classify.Outcome{Fail: failed, Rev: revision, Infra: infra}, cause, cfg.Tests.Classification.Window)
 			touched = append(touched, touchedTest{key: key, class: tc.ClassName, name: tc.Name, dims: dims})
 		}
 		if failed {
@@ -429,4 +435,12 @@ func (c *Collector) applyTests(job jenkins.Job, cls config.Classification, st *j
 		total.skipped += a.skipped
 	}
 	return total
+}
+
+// truncate cuts s to at most n bytes (error messages can be huge).
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
 }

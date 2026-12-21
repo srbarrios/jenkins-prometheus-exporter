@@ -25,6 +25,24 @@ type demoTest struct {
 	// quarantined tests fail in every build but, as with a pipeline that sets
 	// skipMarkingBuildUnstable, they do not change the result of the build.
 	quarantined bool
+	// infraProne tests fail mostly with timeouts and refused connections:
+	// the verdict becomes environmental although they flip.
+	infraProne bool
+}
+
+// failureMessage is the error a failing test reports in the demo.
+func (d *Demo) failureMessage(t *demoTest) string {
+	pick := func(m []string) string { return m[d.rnd.Intn(len(m))] }
+	switch {
+	case t.quarantined:
+		return "java.net.ConnectException: Connection refused: legacy-export:8443"
+	case t.infraProne:
+		return pick([]string{"java.net.SocketTimeoutException: Read timed out", "org.apache.http.NoHttpResponseException: payments:8080 failed to respond: Connection reset by peer", "Timed out waiting for the service to be ready"})
+	case t.brokenLeft > 0:
+		return "org.opentest4j.AssertionFailedError: expected: <200> but was: <500>"
+	}
+	return pick([]string{"org.openqa.selenium.NoSuchElementException: no such element: #checkout", "AssertionError: expected 3 items but was 2",
+		"org.openqa.selenium.NoSuchElementException: no such element: .total", "java.net.SocketTimeoutException: Read timed out"})
 }
 
 type demoJob struct {
@@ -68,6 +86,12 @@ func (d *Demo) add(name, pkg string, areas []string, perArea int, baseSec float6
 	// A handful of notorious tests.
 	for i := 0; i < 2; i++ {
 		d.pick(j).flakyP = 0.04 + d.rnd.Float64()*0.12
+	}
+	d.pick(j).infraProne = true
+	for _, t := range j.tests {
+		if t.infraProne {
+			t.flakyP = 0.25
+		}
 	}
 	d.pick(j).base *= 12 // the slow one
 	d.pick(j).base *= 6
@@ -176,8 +200,10 @@ func (d *Demo) build(j *demoJob, at time.Time) {
 				c := Case{ClassName: t.class, Name: t.name, Status: "PASSED", Duration: d.lognorm(t.base)}
 				if t.quarantined {
 					c.Status = "FAILED"
+					c.ErrorDetails = d.failureMessage(t)
 				} else if t.brokenLeft > 0 || d.rnd.Float64() < t.flakyP {
 					c.Status = "FAILED"
+					c.ErrorDetails = d.failureMessage(t)
 					failed++
 				} else if d.rnd.Float64() < 0.004 {
 					c.Status, c.Skipped = "SKIPPED", true

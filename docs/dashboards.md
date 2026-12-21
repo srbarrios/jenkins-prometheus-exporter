@@ -37,6 +37,8 @@ Median and p90 time to green, red builds before green, the share of recoveries t
 
 ### Flaky, failing and slow tests: *what should we fix next?*
 
+The section opens with *Why do tests fail?*: failed executions grouped by the cause found in their error message (timeout, connection, assertion...).
+
 ![E2E tests: flaky, failing and slow](img/e2e-tests.png)
 
 | Panel | Answers | Metric |

@@ -64,6 +64,12 @@ The text explanation and the history behind each verdict are served by `GET /api
 | `testops_stage_runs_total` | counter | `stage`, `result` | Stage executions: `success`, `failure`, `unstable`, `aborted` |
 | `testops_last_stage_duration_seconds` | gauge | `stage` | Stage durations of the latest build, for a breakdown chart |
 
+## Why tests fail
+
+| Metric | Type | Extra labels | Meaning |
+|---|---|---|---|
+| `testops_test_failure_causes_total` | counter | `cause` | Failed test executions by the cause found in the error message ([`tests.failure_causes`](configuration.md#testsfailure_causes)). Grouped, never per test |
+
 ## Recovery: how fast a red job gets green
 
 Derived from results, timestamps and revisions the exporter already reads (no extra requests). A *red streak* starts with the first FAILURE or UNSTABLE build and ends with the next SUCCESS; ABORTED and NOT_BUILT builds are ignored. The streak survives restarts.

@@ -21,6 +21,8 @@ type Case struct {
 	Status    string  `json:"status"` // PASSED, FAILED, SKIPPED, REGRESSION, FIXED
 	Duration  float64 `json:"duration"`
 	Skipped   bool    `json:"skipped"`
+	// ErrorDetails is the failure message.
+	ErrorDetails string `json:"errorDetails,omitempty"`
 }
 
 // Stage is a pipeline stage.
