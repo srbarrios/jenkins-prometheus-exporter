@@ -547,6 +547,25 @@ def home(types):
         for c in cards:
             c["links"] = link
         b.line(4, [(6, c) for c in cards])
+    b.row("Jenkins capacity: do tests wait for a machine?")
+    b.line(4, [
+        (6, stat("Builds waiting for an executor", "sum(testops_jenkins_queue_items{state=~\"waiting|stuck\"})", "short",
+                 "Builds in the queue that could start if an executor were free.", decimals=0,
+                 thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 5}])),
+        (6, stat("Longest wait in the queue", "max(testops_jenkins_queue_oldest_wait_seconds)", "s",
+                 "Time the oldest build has waited for an executor. Feedback time lost to capacity.",
+                 [{"color": "green", "value": None}, {"color": "orange", "value": 300}, {"color": "red", "value": 900}], no_value="0")),
+        (6, stat("Busy executors", "sum(testops_jenkins_executors{state=\"busy\"}) / (sum(testops_jenkins_executors{state=~\"busy|idle\"}) > 0)", "percentunit",
+                 "Share of the online executors that are running something.", [{"color": "green", "value": None}, {"color": "orange", "value": 0.8}, {"color": "red", "value": 0.95}], 1, "n/a")),
+        (6, stat("Offline agents", "max(testops_jenkins_nodes_offline)", "short", "Agents that are offline right now.", decimals=0,
+                 thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 3}])),
+    ])
+    b.line(8, [
+        (12, ts("Queue by state", [tgt("sum by (state)(testops_jenkins_queue_items)", "{{state}}")], "short", "waiting: needs an executor. blocked: waits for another build or a lock. stuck: no node can run it.", stack=True)),
+        (12, ts("Executors", [tgt("sum by (state)(testops_jenkins_executors)", "{{state}}")], "short", "offline = executors of agents that are down.", stack=True,
+                overrides=[{"matcher": {"id": "byName", "options": k}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": v}}]}
+                           for k, v in {"busy": "orange", "idle": "green", "offline": "red"}.items()])),
+    ])
     b.save("testops-home.json")
 
 

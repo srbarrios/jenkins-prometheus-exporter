@@ -67,6 +67,24 @@ groups:
           summary: "{{ $labels.class }}.{{ $labels.test }} fails in every build of {{ $labels.jenkins_job }}"
           description: "A test that never passes protects nothing: it is either dead (fix or delete it) or the environment it needs is broken."
 
+  - name: testops-capacity
+    rules:
+      - alert: TestsWaitingForExecutor
+        expr: testops_jenkins_queue_oldest_wait_seconds > 900
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "A build has waited more than 15 minutes for an executor"
+          description: "The oldest waiting build has been queued for {{ $value | humanizeDuration }}. Test feedback is slow because of capacity, not because of the tests: add executors or look for agents that are offline."
+
+      - alert: JenkinsAgentOffline
+        expr: testops_jenkins_node_offline == 1
+        for: 15m
+        labels: {severity: info}
+        annotations:
+          summary: "Jenkins agent {{ $labels.node }} has been offline for 15 minutes"
+          description: "Its executors are lost capacity and builds queue longer."
+
   - name: testops-pipelines
     rules:
       - alert: PipelineStale
