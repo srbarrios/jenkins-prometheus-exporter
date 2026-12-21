@@ -64,6 +64,19 @@ The text explanation and the history behind each verdict are served by `GET /api
 | `testops_stage_runs_total` | counter | `stage`, `result` | Stage executions: `success`, `failure`, `unstable`, `aborted` |
 | `testops_last_stage_duration_seconds` | gauge | `stage` | Stage durations of the latest build, for a breakdown chart |
 
+## Recovery: how fast a red job gets green
+
+Derived from results, timestamps and revisions the exporter already reads (no extra requests). A *red streak* starts with the first FAILURE or UNSTABLE build and ends with the next SUCCESS; ABORTED and NOT_BUILT builds are ignored. The streak survives restarts.
+
+| Metric | Type | Meaning |
+|---|---|---|
+| `testops_failed_builds_before_green` | histogram | Red builds in the streak. `1` means the first retry or fix already worked |
+| `testops_time_to_green_seconds` | histogram | Start of the first red build to the start of the green build |
+| `testops_green_on_rerun_total` | counter | Recoveries where the green build ran **the same revision** as the last red one: the failure was the environment or a flaky test, not the code |
+| `testops_job_red_since_timestamp_seconds` | gauge | Start of the first red build of the current streak; absent while the job is green. Build-parameter labels are empty |
+
+Typical queries: median time to green `histogram_quantile(0.5, sum by (le)(increase(testops_time_to_green_seconds_bucket[7d])))`; share of "green after a rerun" `sum(increase(testops_green_on_rerun_total[7d])) / sum(increase(testops_time_to_green_seconds_count[7d]))`.
+
 ## Optional build labels
 
 When `build_labels.agent` is set (for example to `agent`), every job metric gains that label with the agent that ran the build (`built-in` for the controller). When `build_labels.cause` is set (for example to `trigger`), it carries why the build started: `timer`, `scm`, `user`, `upstream`, `replay`, `remote` or `other`. See [configuration](configuration.md#build_labels).
