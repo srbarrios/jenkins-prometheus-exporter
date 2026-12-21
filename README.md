@@ -57,7 +57,7 @@ rules:                                    # first match wins
 ```bash
 docker run -d -p 9118:9118 -e JENKINS_TOKEN=... \
   -v $PWD/config.yaml:/etc/jenkins-testops-exporter/config.yaml:ro \
-  ghcr.io/srbarrios/jenkins-testops-exporter:v0.2.0
+  ghcr.io/srbarrios/jenkins-testops-exporter:v0.3.0
 ```
 
 Then add the scrape target to Prometheus and import the JSON files from [`dashboards/`](dashboards) into Grafana. Requirements on the Jenkins side: pipelines that publish JUnit results, and the *Pipeline Stage View* plugin for stage timings. Full guide: [Configuration](docs/configuration.md) · [Running it for real](docs/production.md).
@@ -94,6 +94,7 @@ flowchart LR
 - **Pull model**: no plugin, no Jenkinsfile changes. The exporter polls the Jenkins API, counts each finished build **exactly once** and keeps cardinality bounded.
 - **Right metric types**: counters and histograms (so `increase()`, `rate()` and percentiles work over any window) instead of per-build gauges.
 - **Test verdicts**: every test that has failed is classified as **flaky**, **regression**, **fixed**, **environmental** or **ambiguous**, with a flakiness score and an explanation, as metrics and as a JSON API. A test that flips between pass and fail on the *same code revision* is flaky. Details in [Test verdicts](docs/classification.md).
+- **Why, where and how fast**: failure causes from the error message (timeout, connection, assertion...), optional labels for the **agent** and the **trigger** of each build, queue and executor **capacity**, and **time to green** with reruns. See [Metrics](docs/metrics.md).
 - **Generic classification**: unit, integration, e2e, contract, performance... whatever your regex rules say.
 
 ## Documentation
