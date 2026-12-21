@@ -401,6 +401,12 @@ def sec_tests(b, p):
     names = {"jenkins_job": "Job", "class": "Class / suite", "test": "Test"}
     order = ["jenkins_job", "class", "test", "Value"]
     b.row("Flaky, failing and slow tests")
+    b.line(8, [
+        (12, bargauge("Why do tests fail?", "sum by (cause)(increase(%s[$__range]))" % m("testops_test_failure_causes_total"), "{{cause}}", "short",
+                      "Failed executions grouped by the cause found in the error message. Timeouts and connection problems point at the environment; assertions and missing elements at the product or the test. Rules: tests.failure_causes.", minv=0)),
+        (12, ts("Failure causes over time", [tgt("sum by (cause)(increase(%s[$__rate_interval]))" % m("testops_test_failure_causes_total"), "{{cause}}")], "short",
+                bars=True, stack=True)),
+    ])
     b.line(4, [
         (6, stat("Tests that failed", "count(%s > 0)" % failed, "short", "Distinct tests with at least one failure in the period.", decimals=0,
                  thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 10}])),
