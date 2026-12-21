@@ -87,6 +87,7 @@ build_labels:
   # agent: agent                # label with the node that ran each build (bounded values!)
   # agent_aliases:
   #   - {match: '^k8s-agent-[a-z0-9]+$', as: k8s-pod}
+  # cause: trigger              # label: timer | scm | user | upstream | replay | remote | other
 
 capacity:
   enabled: true                 # queue and executors of the whole Jenkins (needs Overall/Read)

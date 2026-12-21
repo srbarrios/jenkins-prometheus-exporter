@@ -50,9 +50,9 @@ How to read them together: high in *flaky* with a low-to-medium failure ratio is
 
 Capacity is a property of the whole Jenkins, not of a type of test, so it lives in the **Home** dashboard: builds waiting for an executor, the longest wait, busy executors, offline agents, and the queue and executors over time. It answers "is the feedback slow because of the tests or because there is nowhere to run them?".
 
-### Agents (optional)
+### Agents and triggers (optional)
 
-The *Versions and environments* section also shows the pass rate and the failed tests **by agent** when `build_labels.agent` is enabled. A suite that is red on one machine only is a machine problem.
+The *Versions and environments* section also shows the pass rate and the failed tests **by agent** when `build_labels.agent` is enabled (a suite that is red on one machine only is a machine problem), and the pass rate and the number of builds **by trigger** when `build_labels.cause` is enabled (scheduled, commit, manual, upstream).
 
 ### Pipeline stages: *where does the time go?*
 

@@ -66,7 +66,7 @@ The text explanation and the history behind each verdict are served by `GET /api
 
 ## Optional build labels
 
-When `build_labels.agent` is set (for example to `agent`), every job metric gains that label with the agent that ran the build (`built-in` for the controller). See [configuration](configuration.md#build_labels).
+When `build_labels.agent` is set (for example to `agent`), every job metric gains that label with the agent that ran the build (`built-in` for the controller). When `build_labels.cause` is set (for example to `trigger`), it carries why the build started: `timer`, `scm`, `user`, `upstream`, `replay`, `remote` or `other`. See [configuration](configuration.md#build_labels).
 
 ## Jenkins capacity (controller-wide, no job labels)
 
