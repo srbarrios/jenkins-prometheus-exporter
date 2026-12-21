@@ -75,6 +75,7 @@ func (c *Collector) Poll(ctx context.Context) error {
 	}
 	c.reconcile(jobs)
 	c.m.JobsMonitored.Set(float64(len(jobs)))
+	c.collectCapacity(ctx)
 
 	work := make(chan jenkins.Job)
 	var wg sync.WaitGroup

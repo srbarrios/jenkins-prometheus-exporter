@@ -54,6 +54,13 @@ type Metrics struct {
 	StageRuns         *prometheus.CounterVec
 	LastStageDuration *prometheus.GaugeVec
 
+	// Jenkins capacity: queue and executors (controller-wide).
+	QueueItems      *prometheus.GaugeVec
+	QueueOldestWait prometheus.Gauge
+	Executors       *prometheus.GaugeVec
+	NodesOffline    prometheus.Gauge
+	NodeOffline     *prometheus.GaugeVec
+
 	// Exporter self-observability.
 	PollDuration   prometheus.Gauge
 	LastPoll       prometheus.Gauge
@@ -107,6 +114,13 @@ func newMetrics(cfg *config.Config, version string) *Metrics {
 	m.RecentBuildTimestamp = gv("recent_build_timestamp_seconds", "Start time of a recent build (unix seconds).", recent())
 	m.RecentBuildDuration = gv("recent_build_duration_seconds", "Duration of a recent build.", recent())
 	m.RecentBuildTests = gv("recent_build_tests", "Tests of a recent build, by status (passed, failed, skipped). Absent for builds without a test report.", recent("status"))
+
+	m.QueueItems = prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: ns, Name: "jenkins_queue_items", Help: "Builds waiting in the Jenkins queue, by state: waiting (for a free executor), blocked, stuck, other (quiet period...)."}, []string{"state"})
+	m.QueueOldestWait = prometheus.NewGauge(prometheus.GaugeOpts{Namespace: ns, Name: "jenkins_queue_oldest_wait_seconds", Help: "How long the oldest build that waits for an executor has been in the queue (0 when none)."})
+	m.Executors = prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: ns, Name: "jenkins_executors", Help: "Executors by state: busy, idle (both on online nodes) and offline (on offline nodes: capacity you are paying for and cannot use)."}, []string{"state"})
+	m.NodesOffline = prometheus.NewGauge(prometheus.GaugeOpts{Namespace: ns, Name: "jenkins_nodes_offline", Help: "Number of agents that are offline."})
+	m.NodeOffline = prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: ns, Name: "jenkins_node_offline", Help: "1 for every agent that is offline right now (the series disappears when it comes back)."}, []string{"node"})
+	reg.MustRegister(m.QueueItems, m.QueueOldestWait, m.Executors, m.NodesOffline, m.NodeOffline)
 
 	m.TestsTotal = cv("tests_total", "Test cases executed, by status (passed, failed, skipped), summed over builds.", with("status"))
 	m.TestFailures = cv("test_failures_total", "Failures per test case. Only tests that failed at least once are exported.", with("class", "test"))

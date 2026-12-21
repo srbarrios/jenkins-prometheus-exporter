@@ -46,10 +46,30 @@ type Build struct {
 	Queue     time.Duration
 }
 
+// QueueItem is a build waiting in the queue.
+type QueueItem struct {
+	Task      string
+	Since     time.Time
+	Buildable bool
+	Blocked   bool
+	Stuck     bool
+}
+
+// Node is an agent with executors.
+type Node struct {
+	Name      string
+	Offline   bool
+	Executors int
+	Busy      int
+}
+
 // Server implements http.Handler.
 type Server struct {
 	mu   sync.RWMutex
 	jobs map[string][]*Build // full name -> builds, oldest first
+
+	queue []QueueItem
+	nodes []Node
 
 	// If set, requests must carry these basic-auth credentials.
 	User, Token string
@@ -78,6 +98,20 @@ func (s *Server) AddBuild(full string, b Build) *Build {
 	nb := b
 	s.jobs[full] = append(s.jobs[full], &nb)
 	return &nb
+}
+
+// SetQueue replaces the build queue.
+func (s *Server) SetQueue(items []QueueItem) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.queue = append([]QueueItem(nil), items...)
+}
+
+// SetNodes replaces the list of agents.
+func (s *Server) SetNodes(nodes []Node) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nodes = append([]Node(nil), nodes...)
 }
 
 // Jobs returns the registered job names, sorted.
@@ -118,6 +152,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.RUnlock()
 
 	switch {
+	case full == "" && rest == "queue/api/json":
+		items := []m{}
+		for _, q := range s.queue {
+			items = append(items, m{"task": m{"name": q.Task}, "inQueueSince": q.Since.UnixMilli(), "buildable": q.Buildable, "blocked": q.Blocked, "stuck": q.Stuck})
+		}
+		writeJSON(w, m{"items": items})
+	case full == "" && rest == "computer/api/json":
+		cps := []m{}
+		for _, n := range s.nodes {
+			ex := []m{}
+			for i := 0; i < n.Executors && !n.Offline; i++ {
+				ex = append(ex, m{"idle": i >= n.Busy})
+			}
+			cps = append(cps, m{"displayName": n.Name, "offline": n.Offline, "numExecutors": n.Executors, "executors": ex})
+		}
+		writeJSON(w, m{"computer": cps})
 	case rest == "api/json":
 		if builds, ok := s.jobs[full]; ok {
 			s.writeJob(w, r, builds)

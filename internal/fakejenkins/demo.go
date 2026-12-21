@@ -90,6 +90,33 @@ func (d *Demo) Tick(at time.Time) {
 	for _, j := range d.jobs {
 		d.build(j, at)
 	}
+	d.capacity(at)
+}
+
+// capacity simulates a small Jenkins: three nodes, a queue that grows when
+// the executors are all busy, and an agent that is sometimes offline.
+func (d *Demo) capacity(at time.Time) {
+	agent2Offline := d.rnd.Float64() < 0.2
+	nodes := []Node{
+		{Name: "Built-In Node", Executors: 2, Busy: d.rnd.Intn(3)},
+		{Name: "agent-1", Executors: 4, Busy: d.rnd.Intn(5)},
+		{Name: "agent-2", Executors: 4, Busy: d.rnd.Intn(5), Offline: agent2Offline},
+	}
+	free := 0
+	for _, n := range nodes {
+		if !n.Offline {
+			free += n.Executors - n.Busy
+		}
+	}
+	var queue []QueueItem
+	if free <= 4 {
+		for i, n := 0, 1+d.rnd.Intn(5); i < n; i++ {
+			queue = append(queue, QueueItem{Task: d.jobs[d.rnd.Intn(len(d.jobs))].name, Buildable: true,
+				Since: at.Add(-time.Duration(1+d.rnd.Intn(25)) * time.Minute)})
+		}
+	}
+	d.srv.SetNodes(nodes)
+	d.srv.SetQueue(queue)
 }
 
 func (d *Demo) lognorm(mean float64) float64 {

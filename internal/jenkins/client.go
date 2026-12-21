@@ -6,6 +6,8 @@
 //	{job}/api/json                  builds, parameters, SCM revision
 //	{build}/testReport/api/json     JUnit/xUnit results (JUnit plugin)
 //	{build}/wfapi/describe          pipeline stages (Pipeline Stage View)
+//	queue/api/json                  build queue
+//	computer/api/json               agents and executors
 package jenkins
 
 import (
@@ -357,6 +359,79 @@ func (c *Client) Stages(ctx context.Context, buildPath string) (*Stages, error) 
 			d = 0
 		}
 		out.Stages = append(out.Stages, Stage{Name: s.Name, Status: s.Status, Duration: time.Duration(d) * time.Millisecond})
+	}
+	return out, nil
+}
+
+// ----------------------------------------------------------------- capacity
+
+// QueueItem is a build waiting in the Jenkins queue.
+type QueueItem struct {
+	Task      string
+	Since     time.Time
+	Buildable bool // waiting for a free executor
+	Blocked   bool
+	Stuck     bool
+}
+
+// Queue returns the items waiting in the build queue.
+func (c *Client) Queue(ctx context.Context) ([]QueueItem, error) {
+	var raw struct {
+		Items []struct {
+			Task struct {
+				Name string `json:"name"`
+			} `json:"task"`
+			InQueueSince int64 `json:"inQueueSince"`
+			Buildable    bool  `json:"buildable"`
+			Blocked      bool  `json:"blocked"`
+			Stuck        bool  `json:"stuck"`
+		} `json:"items"`
+	}
+	tree := "items[task[name],inQueueSince,buildable,blocked,stuck]"
+	if err := c.getJSON(ctx, "/queue/api/json", url.Values{"tree": {tree}}, &raw); err != nil {
+		return nil, err
+	}
+	out := make([]QueueItem, 0, len(raw.Items))
+	for _, it := range raw.Items {
+		out = append(out, QueueItem{Task: it.Task.Name, Since: time.UnixMilli(it.InQueueSince),
+			Buildable: it.Buildable, Blocked: it.Blocked, Stuck: it.Stuck})
+	}
+	return out, nil
+}
+
+// Node is an agent (or the built-in node) with its executors.
+type Node struct {
+	Name      string
+	Offline   bool
+	Executors int // configured executors
+	Busy      int // executors running something right now
+}
+
+// Nodes returns every agent and how many executors are busy.
+func (c *Client) Nodes(ctx context.Context) ([]Node, error) {
+	var raw struct {
+		Computers []struct {
+			DisplayName string `json:"displayName"`
+			Offline     bool   `json:"offline"`
+			NumExec     int    `json:"numExecutors"`
+			Executors   []struct {
+				Idle bool `json:"idle"`
+			} `json:"executors"`
+		} `json:"computer"`
+	}
+	tree := "computer[displayName,offline,numExecutors,executors[idle]]"
+	if err := c.getJSON(ctx, "/computer/api/json", url.Values{"tree": {tree}}, &raw); err != nil {
+		return nil, err
+	}
+	out := make([]Node, 0, len(raw.Computers))
+	for _, cp := range raw.Computers {
+		n := Node{Name: cp.DisplayName, Offline: cp.Offline, Executors: cp.NumExec}
+		for _, e := range cp.Executors {
+			if !e.Idle {
+				n.Busy++
+			}
+		}
+		out = append(out, n)
 	}
 	return out, nil
 }
