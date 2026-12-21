@@ -1054,6 +1054,226 @@
       }
     },
     {
+      "type": "table",
+      "title": "Recent builds",
+      "description": "The latest builds of every selected job, newest first (exporter option collector.recent_builds, default 20). Builds without a test report have no Failed / Passed. Pick one job in the variable above for a single list.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (jenkins_job, build, result)(testops_recent_build_info{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (jenkins_job, build)(testops_recent_build_tests{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\",status=\"failed\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (jenkins_job, build)(testops_recent_build_tests{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\",status=\"passed\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "expr": "max by (jenkins_job, build)(testops_recent_build_duration_seconds{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "E",
+          "expr": "max by (jenkins_job, build)(testops_recent_build_timestamp_seconds{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}) * 1000",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Result"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "success": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "unstable": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "failure": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "aborted": {
+                        "color": "gray",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Started"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeFromNow"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Passed"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Started",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "build",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "Value #A": true,
+              "instance": true,
+              "job": true,
+              "type": true
+            },
+            "renameByName": {
+              "jenkins_job": "Job",
+              "build": "Build",
+              "result": "Result",
+              "Value #B": "Failed",
+              "Value #C": "Passed",
+              "Value #D": "Duration",
+              "Value #E": "Started"
+            },
+            "indexByName": {
+              "jenkins_job": 0,
+              "build": 1,
+              "result": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5,
+              "Value #E": 6
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "h": 11,
+        "w": 24,
+        "x": 0,
+        "y": 30
+      },
+      "id": 15,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
       "type": "bargauge",
       "title": "Hours since the last build",
       "description": "Stale pipelines show up here: nobody noticed they stopped running.",
@@ -1107,9 +1327,9 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 30
+        "y": 41
       },
-      "id": 15,
+      "id": 16,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1159,9 +1379,9 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 30
+        "y": 41
       },
-      "id": 16,
+      "id": 17,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1170,13 +1390,13 @@
     {
       "type": "row",
       "title": "Flaky, failing and slow tests",
-      "id": 17,
+      "id": 18,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 37
+        "y": 48
       },
       "panels": []
     },
@@ -1234,9 +1454,9 @@
         "h": 4,
         "w": 6,
         "x": 0,
-        "y": 38
+        "y": 49
       },
-      "id": 18,
+      "id": 19,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1296,9 +1516,9 @@
         "h": 4,
         "w": 6,
         "x": 6,
-        "y": 38
+        "y": 49
       },
-      "id": 19,
+      "id": 20,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1350,9 +1570,9 @@
         "h": 4,
         "w": 6,
         "x": 12,
-        "y": 38
+        "y": 49
       },
-      "id": 20,
+      "id": 21,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1404,9 +1624,9 @@
         "h": 4,
         "w": 6,
         "x": 18,
-        "y": 38
+        "y": 49
       },
-      "id": 21,
+      "id": 22,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1532,11 +1752,11 @@
       },
       "gridPos": {
         "h": 11,
-        "w": 8,
+        "w": 6,
         "x": 0,
-        "y": 42
+        "y": 53
       },
-      "id": 22,
+      "id": 23,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1545,11 +1765,27 @@
     {
       "type": "table",
       "title": "What is wrong with each test?",
-      "description": "The exporter classifies every test that has failed from its recent builds (docs/classification.md). Flakiness score: 0 = not flaky, 1 = flaky. The full explanation is served by /api/v1/tests.",
+      "description": "The exporter classifies every test that has failed from its recent builds (docs/classification.md). Flakiness score: 0 = not flaky, 1 = flaky. Failing builds: builds in a row up to the latest one (0 = passing now). The full explanation is served by /api/v1/tests.",
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(30, max by (jenkins_job, class, test, pattern, reason)(testops_test_classification{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}) * on(jenkins_job, class, test) group_left() max by (jenkins_job, class, test)(testops_test_flakiness_score{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"}))",
+          "expr": "max by (jenkins_job, class, test, pattern, reason)(testops_test_classification{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "expr": "max by (jenkins_job, class, test)(testops_test_flakiness_score{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "expr": "max by (jenkins_job, class, test)(testops_test_failing_builds{jenkins_job=~\"$jenkins_job\",type=~\"$type\",version=~\"$version\",environment=~\"$environment\"})",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -1558,16 +1794,13 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "short",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
             }
-          },
-          "decimals": 2,
-          "min": 0,
-          "max": 1
+          }
         },
         "overrides": [
           {
@@ -1613,6 +1846,114 @@
                 ]
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Job"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Class / suite"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 230
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Test"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verdict"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Why"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Flakiness score"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failing builds"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Flakiness score"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failing builds"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
           }
         ]
       },
@@ -1631,11 +1972,27 @@
       },
       "transformations": [
         {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "build",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
           "id": "organize",
           "options": {
             "excludeByName": {
               "Time": true,
               "__name__": true,
+              "Value #A": true,
               "instance": true,
               "job": true,
               "type": true
@@ -1646,7 +2003,8 @@
               "test": "Test",
               "pattern": "Verdict",
               "reason": "Why",
-              "Value": "Flakiness score"
+              "Value #B": "Flakiness score",
+              "Value #C": "Failing builds"
             },
             "indexByName": {
               "jenkins_job": 0,
@@ -1654,18 +2012,19 @@
               "test": 2,
               "pattern": 3,
               "reason": 4,
-              "Value": 5
+              "Value #B": 5,
+              "Value #C": 6
             }
           }
         }
       ],
       "gridPos": {
         "h": 11,
-        "w": 16,
-        "x": 8,
-        "y": 42
+        "w": 18,
+        "x": 6,
+        "y": 53
       },
-      "id": 23,
+      "id": 24,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1741,9 +2100,9 @@
         "h": 10,
         "w": 14,
         "x": 0,
-        "y": 53
+        "y": 64
       },
-      "id": 24,
+      "id": 25,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1793,9 +2152,9 @@
         "h": 10,
         "w": 10,
         "x": 14,
-        "y": 53
+        "y": 64
       },
-      "id": 25,
+      "id": 26,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1871,9 +2230,9 @@
         "h": 10,
         "w": 14,
         "x": 0,
-        "y": 63
+        "y": 74
       },
-      "id": 26,
+      "id": 27,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1923,9 +2282,9 @@
         "h": 10,
         "w": 10,
         "x": 14,
-        "y": 63
+        "y": 74
       },
-      "id": 27,
+      "id": 28,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2043,9 +2402,9 @@
         "h": 9,
         "w": 14,
         "x": 0,
-        "y": 73
+        "y": 84
       },
-      "id": 28,
+      "id": 29,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2097,9 +2456,9 @@
         "h": 9,
         "w": 10,
         "x": 14,
-        "y": 73
+        "y": 84
       },
-      "id": 29,
+      "id": 30,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2222,9 +2581,9 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 82
+        "y": 93
       },
-      "id": 30,
+      "id": 31,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2233,13 +2592,13 @@
     {
       "type": "row",
       "title": "Pipeline stages: where does the time go?",
-      "id": 31,
+      "id": 32,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 92
+        "y": 103
       },
       "panels": []
     },
@@ -2287,9 +2646,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 93
+        "y": 104
       },
-      "id": 32,
+      "id": 33,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2339,9 +2698,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 93
+        "y": 104
       },
-      "id": 33,
+      "id": 34,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2393,9 +2752,9 @@
         "h": 9,
         "w": 10,
         "x": 0,
-        "y": 102
+        "y": 113
       },
-      "id": 34,
+      "id": 35,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2467,9 +2826,9 @@
         "h": 9,
         "w": 14,
         "x": 10,
-        "y": 102
+        "y": 113
       },
-      "id": 35,
+      "id": 36,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2584,9 +2943,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 111
+        "y": 122
       },
-      "id": 36,
+      "id": 37,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2712,9 +3071,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 111
+        "y": 122
       },
-      "id": 37,
+      "id": 38,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2771,9 +3130,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 120
+        "y": 131
       },
-      "id": 38,
+      "id": 39,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2829,9 +3188,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 120
+        "y": 131
       },
-      "id": 39,
+      "id": 40,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2840,13 +3199,13 @@
     {
       "type": "row",
       "title": "Versions and environments: where does it fail?",
-      "id": 40,
+      "id": 41,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 129
+        "y": 140
       },
       "panels": []
     },
@@ -2906,9 +3265,9 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 130
+        "y": 141
       },
-      "id": 41,
+      "id": 42,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -2970,9 +3329,9 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 130
+        "y": 141
       },
-      "id": 42,
+      "id": 43,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3034,9 +3393,9 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 130
+        "y": 141
       },
-      "id": 43,
+      "id": 44,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3134,9 +3493,9 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 138
+        "y": 149
       },
-      "id": 44,
+      "id": 45,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3188,9 +3547,9 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 138
+        "y": 149
       },
-      "id": 45,
+      "id": 46,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3240,9 +3599,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 147
+        "y": 158
       },
-      "id": 46,
+      "id": 47,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3292,9 +3651,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 147
+        "y": 158
       },
-      "id": 47,
+      "id": 48,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3372,9 +3731,9 @@
         "h": 10,
         "w": 14,
         "x": 0,
-        "y": 155
+        "y": 166
       },
-      "id": 48,
+      "id": 49,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3489,9 +3848,9 @@
         "h": 10,
         "w": 10,
         "x": 14,
-        "y": 155
+        "y": 166
       },
-      "id": 49,
+      "id": 50,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3541,9 +3900,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 165
+        "y": 176
       },
-      "id": 50,
+      "id": 51,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -3593,9 +3952,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 165
+        "y": 176
       },
-      "id": 51,
+      "id": 52,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"

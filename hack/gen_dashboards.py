@@ -209,6 +209,29 @@ def result_cell_override(field="Result"):
             "failure": {"color": "red", "index": 2}, "aborted": {"color": "gray", "index": 3}}}]}]}]
 
 
+def width_override(field, width):
+    return {"matcher": {"id": "byName", "options": field}, "properties": [{"id": "custom.width", "value": width}]}
+
+
+def merged_table(title, targets, rename, order, hide, unit_by_field=None, desc="", sort_by=None, extra_overrides=None, minv=None, maxv=None):
+    """A table whose columns come from several instant queries joined on their shared labels."""
+    p = table(title, targets[0][1], desc=desc, extra_overrides=extra_overrides)
+    p["targets"] = [tgt(expr, instant=True, fmt="table", ref=ref) for ref, expr in targets]
+    exclude = {"Time": True, "__name__": True}
+    exclude.update({h: True for h in hide})
+    p["transformations"] = [
+        {"id": "merge", "options": {}},
+        {"id": "convertFieldType", "options": {"conversions": [{"targetField": "build", "destinationType": "number"}]}} if any("build" in e for _, e in targets) else None,
+        {"id": "organize", "options": {"excludeByName": exclude, "renameByName": rename, "indexByName": {n: i for i, n in enumerate(order)}}},
+    ]
+    p["transformations"] = [t for t in p["transformations"] if t]
+    for field, unit in (unit_by_field or {}).items():
+        p["fieldConfig"]["overrides"].append({"matcher": {"id": "byName", "options": field}, "properties": [{"id": "unit", "value": unit}]})
+    if sort_by:
+        p["options"]["sortBy"] = [{"displayName": sort_by, "desc": True}]
+    return p
+
+
 VERDICT_COLORS = {"flaky": "orange", "regression": "red", "environmental": "dark-red", "fixed": "green", "ambiguous": "blue"}
 
 
@@ -326,6 +349,21 @@ def sec_summary(b, p):
         (8, bargauge("Failed tests in the last build", "sum by (jenkins_job)(%s)" % m("testops_last_build_tests", 'status="failed"'), "{{jenkins_job}}",
                      "short", thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}, {"color": "red", "value": 10}])),
     ])
+    sel = "jenkins_job, build"
+    b.line(11, [
+        (24, merged_table("Recent builds", [
+            ("A", "max by (%s, result)(%s)" % (sel, m("testops_recent_build_info"))),
+            ("B", "sum by (%s)(%s)" % (sel, m("testops_recent_build_tests", 'status="failed"'))),
+            ("C", "sum by (%s)(%s)" % (sel, m("testops_recent_build_tests", 'status="passed"'))),
+            ("D", "max by (%s)(%s)" % (sel, m("testops_recent_build_duration_seconds"))),
+            ("E", "max by (%s)(%s) * 1000" % (sel, m("testops_recent_build_timestamp_seconds"))),
+        ], rename={"jenkins_job": "Job", "build": "Build", "result": "Result", "Value #B": "Failed", "Value #C": "Passed", "Value #D": "Duration", "Value #E": "Started"},
+            order=["jenkins_job", "build", "result", "Value #B", "Value #C", "Value #D", "Value #E"], hide=["Value #A", "instance", "job", "type"],
+            unit_by_field={"Duration": "s", "Started": "dateTimeFromNow", "Failed": "short", "Passed": "short"},
+            sort_by="Started", extra_overrides=result_cell_override(),
+            desc="The latest builds of every selected job, newest first (exporter option collector.recent_builds, default 20). "
+                 "Builds without a test report have no Failed / Passed. Pick one job in the variable above for a single list.")),
+    ])
     b.line(7, [
         (12, bargauge("Hours since the last build", "(time() - %s) / 3600" % m("testops_last_build_timestamp_seconds"), "{{jenkins_job}}", "h",
                       "Stale pipelines show up here: nobody noticed they stopped running.",
@@ -349,20 +387,23 @@ def sec_tests(b, p):
         (6, stat("Skipped tests", "sum(increase(%s[$__range]))" % m("testops_tests_total", 'status="skipped"'), "short", "Skipped test executions.", decimals=0)),
         (6, stat("Test executions", "sum(increase(%s[$__range]))" % m("testops_tests_total"), "short", decimals=0)),
     ])
-    verdicts = ("topk(30, max by (jenkins_job, class, test, pattern, reason)(%s) * on(jenkins_job, class, test) group_left() "
-                "max by (jenkins_job, class, test)(%s))" % (m("testops_test_classification"), m("testops_test_flakiness_score")))
     by_pattern = bargauge("Tests by verdict", "count by (pattern)(%s)" % m("testops_test_classification"), "{{pattern}}", "short",
                           "How many failing tests fall in each verdict. flaky: different results for the same code. regression: broken now, in a row. "
                           "fixed: healthy again. environmental: fails every time (dead test or broken environment). ambiguous: the rules cannot tell yet.")
     by_pattern["fieldConfig"]["overrides"] = verdict_series_colors()
     b.line(11, [
-        (8, by_pattern),
-        (16, table("What is wrong with each test?", verdicts,
-                   {"jenkins_job": "Job", "class": "Class / suite", "test": "Test", "pattern": "Verdict", "reason": "Why", "Value": "Flakiness score"},
-                   "none", hide=["instance", "job", "type"], order=["jenkins_job", "class", "test", "pattern", "reason", "Value"],
-                   extra_overrides=verdict_cell_override(), decimals=2, minv=0, maxv=1,
-                   desc="The exporter classifies every test that has failed from its recent builds (docs/classification.md). "
-                        "Flakiness score: 0 = not flaky, 1 = flaky. The full explanation is served by /api/v1/tests.")),
+        (6, by_pattern),
+        (18, merged_table("What is wrong with each test?", [
+            ("A", "max by (jenkins_job, class, test, pattern, reason)(%s)" % m("testops_test_classification")),
+            ("B", "max by (jenkins_job, class, test)(%s)" % m("testops_test_flakiness_score")),
+            ("C", "max by (jenkins_job, class, test)(%s)" % m("testops_test_failing_builds")),
+        ], rename={"jenkins_job": "Job", "class": "Class / suite", "test": "Test", "pattern": "Verdict", "reason": "Why", "Value #B": "Flakiness score", "Value #C": "Failing builds"},
+            order=["jenkins_job", "class", "test", "pattern", "reason", "Value #B", "Value #C"], hide=["Value #A", "instance", "job", "type"],
+            unit_by_field={"Flakiness score": "none", "Failing builds": "short"}, sort_by="Flakiness score",
+            extra_overrides=verdict_cell_override() + [width_override(n, w) for n, w in {"Job": 160, "Class / suite": 230, "Test": 170, "Verdict": 105, "Why": 160, "Flakiness score": 150, "Failing builds": 110}.items()],
+            desc="The exporter classifies every test that has failed from its recent builds (docs/classification.md). "
+                 "Flakiness score: 0 = not flaky, 1 = flaky. Failing builds: builds in a row up to the latest one (0 = passing now). "
+                 "The full explanation is served by /api/v1/tests.")),
     ])
     b.line(10, [
         (14, table("Top 20 flaky tests", "topk(20, %s > 0)" % flaky, dict(names, Value="Flips"), "short", hide=["instance", "job", "type"], order=order, decimals=0,
