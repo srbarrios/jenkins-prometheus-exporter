@@ -125,7 +125,7 @@ Tested with unit tests against a simulated Jenkins and verified once against a r
 
 ## Origins
 
-This repository started as a small exporter that published per-build gauges (`jenkins_build_*`), itself derived from [cavalheiro/jenkins-metrics](https://github.com/cavalheiro/jenkins-metrics). It was rewritten from scratch with a different goal (test quality instead of build bookkeeping), a new metric model and no backwards compatibility; the [mapping from the old metrics](docs/metrics.md#coming-from-the-previous-exporter) is documented.
+This repository started as an exporter that published per-build gauges (`jenkins_build_*`, one set of series per build), itself derived from [cavalheiro/jenkins-metrics](https://github.com/cavalheiro/jenkins-metrics). That model already supported useful dashboards for browsing builds: result trends, the tests that fail most, how long a test had been failing, stage timings and a table of recent builds. It was rewritten from scratch with a different goal (analysing test quality over time, and running for a long time without growing without bound), a new metric model and no backwards compatibility. The [mapping from the old metrics](docs/metrics.md#coming-from-the-previous-exporter) is documented, including what is shown differently now.
 
 ## License
 

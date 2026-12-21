@@ -109,7 +109,19 @@ time() - testops_last_build_timestamp_seconds > 3 * 86400
 
 ## Coming from the previous exporter?
 
-The first version of this project exposed `jenkins_build_*` gauges with a `buildid` label. They are **not** emitted any more: gauges that describe a single build cannot be summed over time and they create an endless stream of series. The mapping to the new model:
+The first version of this project exposed `jenkins_build_*` gauges with a `buildid` label: one set of series per build. That model is good for **browsing individual builds** and it fed real dashboards (result trend per build, a table of recent builds, the tests that fail most, how long a test had been failing, stage timings). It has two costs: every build adds new series for ever, and questions over a time window ("how many failures this week?") need per-build arithmetic in every panel. The gauges are **not emitted any more**; the new model aggregates in Prometheus instead.
+
+What the old dashboards showed, and where to find it now:
+
+| Old view | Now |
+|---|---|
+| Result trend per build | `increase(testops_tests_total[...])` over the interval you choose in Grafana. Not one point per build |
+| Recent builds (id, fails, age) | **Gap:** only the latest build is exported (`testops_last_build_info`, `testops_last_build_tests`). Builds are counted, not listed one by one |
+| Top failed tests | `testops_test_failures_total` (dashboards: *Top 20 failed tests*) |
+| Failure age of a test | Not a metric yet. `stats.fail_streak` in [`/api/v1/tests`](classification.md#the-api) has it and the *regression* verdict uses it |
+| Time per stage | `testops_stage_duration_seconds` / `testops_last_stage_duration_seconds` |
+
+The metric mapping:
 
 | Old | New |
 |---|---|
