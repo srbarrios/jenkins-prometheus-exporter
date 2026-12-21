@@ -929,12 +929,12 @@
     },
     {
       "type": "stat",
-      "title": "Pass rate",
-      "description": "",
+      "title": "Builds",
+      "description": "Builds of the period.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(testops_tests_total{type=\"contract\",status=\"passed\"}[$__range])) / sum(increase(testops_tests_total{type=\"contract\",status=~\"passed|failed\"}[$__range]))",
+          "expr": "sum(increase(testops_builds_total{type=\"contract\"}[$__range]))",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -942,8 +942,8 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
-          "noValue": "n/a",
+          "unit": "short",
+          "noValue": "0",
           "color": {
             "mode": "thresholds"
           },
@@ -951,20 +951,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "blue",
                 "value": null
-              },
-              {
-                "color": "orange",
-                "value": 0.8
-              },
-              {
-                "color": "green",
-                "value": 0.95
               }
             ]
           },
-          "decimals": 1
+          "decimals": 0
         },
         "overrides": []
       },
@@ -1204,7 +1196,7 @@
     },
     {
       "type": "row",
-      "title": "Jenkins capacity: do tests wait for a machine?",
+      "title": "Right now: the last build of every job",
       "id": 23,
       "collapsed": false,
       "gridPos": {
@@ -1212,6 +1204,297 @@
         "w": 24,
         "x": 0,
         "y": 23
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Jenkins reachable",
+      "description": "1 when the last poll of the Jenkins API finished without errors. 0 means the data on these dashboards is getting old.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(testops_exporter_last_poll_success)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "n/a",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 5,
+        "x": 0,
+        "y": 24
+      },
+      "id": 24,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Status of every job",
+      "description": "One tile per job, coloured by the result of its latest completed build: OK, tests failed, broken or aborted.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(max by (jenkins_job)(testops_last_build_info{result=\"success\"}) * 0) or (max by (jenkins_job)(testops_last_build_info{result=\"unstable\"}) * 1) or (max by (jenkins_job)(testops_last_build_info{result=\"failure\"}) * 2) or (max by (jenkins_job)(testops_last_build_info{result=\"aborted\"}) * 3)",
+          "legendFormat": "{{jenkins_job}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "OK",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Tests failed",
+                  "color": "orange",
+                  "index": 1
+                },
+                "2": {
+                  "text": "Broken",
+                  "color": "red",
+                  "index": 2
+                },
+                "3": {
+                  "text": "Aborted",
+                  "color": "gray",
+                  "index": 3
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "gray",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 19,
+        "x": 5,
+        "y": 24
+      },
+      "id": 25,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
+      "type": "table",
+      "title": "Last completed build of every job",
+      "description": "One row per job: the most recent completed build. Red rows are the ones to look at.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "testops_last_build_info",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Result"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "success": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "unstable": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "failure": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "aborted": {
+                        "color": "gray",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Version"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Job",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "Value": true,
+              "instance": true,
+              "job": true,
+              "revision": true,
+              "agent": true,
+              "trigger": true,
+              "browser": true
+            },
+            "renameByName": {
+              "jenkins_job": "Job",
+              "build": "Build",
+              "result": "Result",
+              "type": "Type",
+              "version": "Version",
+              "environment": "Environment"
+            },
+            "indexByName": {
+              "jenkins_job": 0,
+              "type": 1,
+              "build": 2,
+              "result": 3,
+              "version": 4,
+              "environment": 5
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 31
+      },
+      "id": 26,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${ds}"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Jenkins capacity: do tests wait for a machine?",
+      "id": 27,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 39
       },
       "panels": []
     },
@@ -1269,9 +1552,9 @@
         "h": 4,
         "w": 6,
         "x": 0,
-        "y": 24
+        "y": 40
       },
-      "id": 24,
+      "id": 28,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1330,9 +1613,9 @@
         "h": 4,
         "w": 6,
         "x": 6,
-        "y": 24
+        "y": 40
       },
-      "id": 25,
+      "id": 29,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1392,9 +1675,9 @@
         "h": 4,
         "w": 6,
         "x": 12,
-        "y": 24
+        "y": 40
       },
-      "id": 26,
+      "id": 30,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1454,9 +1737,9 @@
         "h": 4,
         "w": 6,
         "x": 18,
-        "y": 24
+        "y": 40
       },
-      "id": 27,
+      "id": 31,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1506,9 +1789,9 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 28
+        "y": 44
       },
-      "id": 28,
+      "id": 32,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"
@@ -1604,9 +1887,9 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 28
+        "y": 44
       },
-      "id": 29,
+      "id": 33,
       "datasource": {
         "type": "prometheus",
         "uid": "${ds}"

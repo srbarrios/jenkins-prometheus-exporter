@@ -31,7 +31,7 @@ The fake Jenkins ([`internal/fakejenkins`](../internal/fakejenkins)) creates a b
 
 ```bash
 pip install playwright && playwright install chromium
-python3 hack/capture_media.py --grafana http://localhost:3000   # docs/img/<type>-<section>.png, docs/media/tour.webm
+python3 hack/capture_media.py --grafana http://localhost:3000 --range 15m   # docs/img/<type>-<section>.png, docs/media/tour.webm
 hack/make_gif.sh                                                # needs ffmpeg: tour.mp4 + tour.gif
 ```
 
@@ -47,7 +47,7 @@ python3 hack/real-jenkins/seed.py          # creates shop/e2e-nightly and runs 5
 
 Point the exporter at `http://localhost:8081` with a rule such as `{match: "e2e", type: e2e, parameters: {VERSION: version, ENVIRONMENT: environment}}` and `tests: {revision_param: REV}`. The five builds are designed so the expected result is known: `testLogin` flips twice on revision `r1` (2 flaky transitions), passes after the code changes to `r2` (not counted), and `testCheckout` flips once on `r2`. `seed.py` documents the table of builds. Remove the container with `docker rm -f rj`.
 
-This run confirmed the client against Jenkins 2.541.3: job-tree discovery through folders, build parameters, the JUnit `testReport` and the Stage View `wfapi`.
+The client is exercised against Jenkins 2.541.3: job-tree discovery through folders, build parameters, the JUnit `testReport` and the Stage View `wfapi`.
 
 The signals added in v0.3 have their own seeder, run after `seed.py` (it needs `docker` to start an inbound agent, so run it where Docker is available, for example with `sudo`):
 
@@ -57,7 +57,21 @@ python3 hack/real-jenkins/seed_signals.py http://localhost:8081 --agent-docker
 
 It creates a second node (`agent-1`), a job with a cron trigger, a job that starts another one (`build job:`), failures with timeout, connection and assertion messages, and a burst of builds that is larger than the executors, so the queue fills. With `build_labels: {agent: agent, cause: trigger}` the exporter should show builds on `agent-1` and `built-in`, triggers `user`, `timer` and `upstream`, causes `timeout`, `connection` and `assertion`, and `testops_jenkins_queue_items{state="waiting"}` above zero while the burst runs.
 
-Running it against Jenkins 2.541.3 found two things the simulated server had hidden: Pipeline builds have no `builtOn` (and the `execNode` of declarative stages is empty), so the agent of a Pipeline build is read from the first `Running on <agent> in ...` line of its console log; and identical parameterised builds in the queue are merged, so a queue test needs distinct parameters.
+Two details of real Jenkins worth knowing when you write your own checks: Pipeline builds have no `builtOn` (and the `execNode` of declarative stages is empty), so the exporter reads the agent of a Pipeline build from the first `Running on <agent> in ...` line of its console log; and identical parameterised builds waiting in the queue are merged, so a queue test needs distinct parameters.
+
+### A long run with realistic data
+
+`hack/real-jenkins/soak.py` keeps a real Jenkins busy for hours, which is how the screenshots in `docs/img` are produced:
+
+```bash
+sudo python3 hack/real-jenkins/soak.py http://localhost:8081 --hours 4
+```
+
+It creates five Pipeline jobs (two unit, one integration, two end-to-end) plus an upstream job, three inbound agents and then, for the chosen time, starts builds with generated JUnit results: flaky tests with varied error messages, regressions that start with a new revision and are fixed later, a quarantined test that always fails, tests that fail only in one environment or version, reruns of red builds on the same revision, a cron job, bursts that fill the queue and an agent that goes offline from time to time. Run the exporter, Prometheus and Grafana next to it (see `deploy/`), wait, then capture with a time range that fits inside the run:
+
+```bash
+python3 hack/capture_media.py --grafana http://localhost:3000 --range 4h
+```
 
 ## Releases
 
