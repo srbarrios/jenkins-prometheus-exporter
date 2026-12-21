@@ -30,6 +30,8 @@ type jobState struct {
 	mu      sync.RWMutex
 	hist    map[string]*testHist
 	reports int // builds with a test report that were counted
+
+	recent []recentBuild // newest last, at most collector.recent_builds
 }
 
 type persistedJob struct {
@@ -41,6 +43,8 @@ type persistedJob struct {
 	Reports int                      `json:"reports,omitempty"`
 	Revs    []string                 `json:"revs,omitempty"` // revision table referenced by Hist
 	Hist    map[string]persistedHist `json:"hist,omitempty"`
+
+	Recent []recentBuild `json:"recent,omitempty"`
 }
 
 // persistedHist stores a history compactly: "PPFP" for the outcomes and, per
@@ -86,7 +90,7 @@ func newState(path string) (*State, error) {
 	}
 	for name, pj := range p.Jobs {
 		js := &jobState{LastBuild: pj.LastBuild, Revision: pj.Revision, hasReport: pj.HasReport, failed: map[string]struct{}{},
-			hist: map[string]*testHist{}, reports: pj.Reports}
+			hist: map[string]*testHist{}, reports: pj.Reports, recent: pj.Recent}
 		for key, ph := range pj.Hist {
 			th := &testHist{Type: ph.Type, Labels: ph.Labels, Seen: ph.Seen, Out: make([]classify.Outcome, len(ph.Out))}
 			for i, c := range ph.Out {
@@ -148,7 +152,7 @@ func (s *State) save() error {
 	s.mu.Lock()
 	p := persisted{Jobs: map[string]persistedJob{}}
 	for name, js := range s.jobs {
-		pj := persistedJob{LastBuild: js.LastBuild, Revision: js.Revision, HasReport: js.hasReport, Reports: js.reports}
+		pj := persistedJob{LastBuild: js.LastBuild, Revision: js.Revision, HasReport: js.hasReport, Reports: js.reports, Recent: js.recent}
 		js.mu.RLock()
 		if len(js.hist) > 0 {
 			pj.Hist = make(map[string]persistedHist, len(js.hist))

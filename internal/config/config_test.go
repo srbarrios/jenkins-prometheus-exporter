@@ -135,3 +135,12 @@ func TestInvalidClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestRecentBuildsLimit(t *testing.T) {
+	for y, ok := range map[string]bool{"0": true, "20": true, "100": true, "-1": false, "101": false} {
+		_, err := Parse([]byte(base + "collector:\n  recent_builds: " + y + "\n"))
+		if (err == nil) != ok {
+			t.Errorf("recent_builds %s: err = %v, want ok=%v", y, err, ok)
+		}
+	}
+}
