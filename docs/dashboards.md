@@ -46,6 +46,10 @@ Every type dashboard has the same four sections; the *order* and the *thresholds
 
 How to read them together: high in *flaky* with a low-to-medium failure ratio is the classic flaky test; a high ratio that is *not* flaky is a consistently broken test or a real regression.
 
+### Jenkins capacity (Home dashboard only)
+
+Capacity is a property of the whole Jenkins, not of a type of test, so it lives in the **Home** dashboard: builds waiting for an executor, the longest wait, busy executors, offline agents, and the queue and executors over time. It answers "is the feedback slow because of the tests or because there is nowhere to run them?".
+
 ### Pipeline stages: *where does the time go?*
 
 ![Integration tests: pipeline stages](img/integration-stages.png)

@@ -64,6 +64,20 @@ The text explanation and the history behind each verdict are served by `GET /api
 | `testops_stage_runs_total` | counter | `stage`, `result` | Stage executions: `success`, `failure`, `unstable`, `aborted` |
 | `testops_last_stage_duration_seconds` | gauge | `stage` | Stage durations of the latest build, for a breakdown chart |
 
+## Jenkins capacity (controller-wide, no job labels)
+
+How much of the test feedback time is spent **waiting for a machine**. They need only Overall/Read and are on by default (`capacity.enabled`).
+
+| Metric | Type | Extra labels | Meaning |
+|---|---|---|---|
+| `testops_jenkins_queue_items` | gauge | `state` | Builds in the queue: `waiting` (for a free executor), `blocked` (by another build or a lock), `stuck` (no node can run it), `other` (quiet period...) |
+| `testops_jenkins_queue_oldest_wait_seconds` | gauge | | Age of the oldest build that waits for an executor (0 when none) |
+| `testops_jenkins_executors` | gauge | `state` | `busy` and `idle` (on online agents) and `offline` (executors of agents that are down) |
+| `testops_jenkins_nodes_offline` | gauge | | Agents that are offline |
+| `testops_jenkins_node_offline` | gauge | `node` | `1` for each offline agent; the series goes away when it is back |
+
+The queue and executors are those of the whole controller, not only of the monitored jobs.
+
 ## Exporter health
 
 | Metric | Type | Meaning |
@@ -71,7 +85,7 @@ The text explanation and the history behind each verdict are served by `GET /api
 | `testops_exporter_last_poll_success` | gauge | 1 if the last poll had no errors |
 | `testops_exporter_last_poll_timestamp_seconds` | gauge | When the last poll finished |
 | `testops_exporter_poll_duration_seconds` | gauge | How long it took |
-| `testops_exporter_poll_errors_total` | counter (`phase`) | Errors by phase: `discovery`, `builds`, `tests`, `stages`, `state` |
+| `testops_exporter_poll_errors_total` | counter (`phase`) | Errors by phase: `discovery`, `builds`, `tests`, `stages`, `capacity`, `state` |
 | `testops_exporter_jobs` | gauge | Jobs being monitored |
 | `testops_exporter_builds_ingested_total` | counter | Builds processed |
 | `testops_exporter_dropped_series_total` | counter | Per-test series refused because `tests.max_series` was reached |

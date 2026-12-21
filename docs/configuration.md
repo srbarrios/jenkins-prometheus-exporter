@@ -123,6 +123,12 @@ Every test that has failed gets a [verdict](classification.md) after each build,
 
 `fixed_after` and `environmental_min_builds` cannot exceed `window`. Set `collector.state_file` so histories survive restarts.
 
+## `capacity`
+
+| Key | Default | Description |
+|---|---|---|
+| `enabled` | `true` | Read the queue and the agents (`/queue` and `/computer`) for the [capacity metrics](metrics.md#jenkins-capacity-controller-wide-no-job-labels). If the user cannot read them the exporter counts a `capacity` error and carries on |
+
 ## `stages`
 
 | Key | Default | Description |
