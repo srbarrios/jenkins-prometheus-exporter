@@ -49,6 +49,7 @@ Every job that matches no rule is reported with `type="other"`. **Each distinct 
 | `concurrency` | `4` | Jobs processed in parallel |
 | `max_builds_per_job` | `25` | How many recent builds are looked at per poll. Must be larger than the number of builds a job can finish between two polls |
 | `initial_backfill` | `10` | Builds ingested the first time a job is seen |
+| `recent_builds` | `20` | Builds listed per job in `testops_recent_build_*` (0 to 100; `0` turns it off). Each build adds about 6 series, so 20 builds of 50 jobs is about 6,000 series |
 | `state_file` | none | JSON file remembering counted builds. **Set it in production**; without it a restart counts up to `initial_backfill` builds again |
 
 ## `discovery`

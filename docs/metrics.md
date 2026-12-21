@@ -21,6 +21,12 @@ The sections below list the extra labels each metric adds. In the examples `…`
 | `testops_last_build_info` | gauge (always 1) | `build`, `result`, `revision` | The latest completed build of each job. Replaced on every new build |
 | `testops_last_build_timestamp_seconds` | gauge | | Start time of the latest completed build |
 | `testops_last_build_duration_seconds` | gauge | | Duration of the latest completed build |
+| `testops_recent_build_info` | gauge (always 1) | `build`, `result`, `revision` | One series per **recent build** of each job (the last `collector.recent_builds`, default 20). Use it to list builds, newest first |
+| `testops_recent_build_timestamp_seconds` | gauge | `build` | Start time of a recent build |
+| `testops_recent_build_duration_seconds` | gauge | `build` | Duration of a recent build |
+| `testops_recent_build_tests` | gauge | `build`, `status` | `passed`, `failed` and `skipped` tests of a recent build. Absent for a build without a test report (for example one that failed before running tests) |
+
+The `recent_build_*` series are replaced as new builds arrive, so they never exceed `recent_builds` per job. They are for **tables of builds**; for trends over time use the counters above.
 
 ## Tests: aggregates (cheap, always on)
 
@@ -46,6 +52,7 @@ For every test that has failed. See [Test verdicts](classification.md) for the r
 |---|---|---|---|
 | `testops_test_classification` | gauge | `class`, `test`, `pattern`, `reason` | Verdict of the test. Value is always `1`. `pattern` is `flaky`, `regression`, `fixed`, `environmental` or `ambiguous`; `reason` is a fixed code such as `same_revision_flip` or `active_regression`. One series per test: it is replaced when the verdict changes |
 | `testops_test_flakiness_score` | gauge | `class`, `test` | How flaky the test looks, from 0 (not flaky) to 1 (flaky) |
+| `testops_test_failing_builds` | gauge | `class`, `test` | Builds in a row in which the test has failed, up to the latest one. `0` means it passes now. This is the "failure age" of a test |
 
 The text explanation and the history behind each verdict are served by `GET /api/v1/tests`, not as labels.
 
@@ -115,10 +122,10 @@ What the old dashboards showed, and where to find it now:
 
 | Old view | Now |
 |---|---|
-| Result trend per build | `increase(testops_tests_total[...])` over the interval you choose in Grafana. Not one point per build |
-| Recent builds (id, fails, age) | **Gap:** only the latest build is exported (`testops_last_build_info`, `testops_last_build_tests`). Builds are counted, not listed one by one |
+| Result trend per build | `increase(testops_tests_total[...])` over the interval you choose in Grafana, or the *Recent builds* table for one row per build |
+| Recent builds (id, fails, age) | `testops_recent_build_*` (dashboards: *Recent builds*), bounded to the last `collector.recent_builds` builds of each job |
 | Top failed tests | `testops_test_failures_total` (dashboards: *Top 20 failed tests*) |
-| Failure age of a test | Not a metric yet. `stats.fail_streak` in [`/api/v1/tests`](classification.md#the-api) has it and the *regression* verdict uses it |
+| Failure age of a test | `testops_test_failing_builds` (builds in a row failing) and `stats.fail_streak` in [`/api/v1/tests`](classification.md#the-api) |
 | Time per stage | `testops_stage_duration_seconds` / `testops_last_stage_duration_seconds` |
 
 The metric mapping:

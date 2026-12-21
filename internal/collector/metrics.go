@@ -33,6 +33,12 @@ type Metrics struct {
 	LastBuildDuration  *prometheus.GaugeVec
 	LastBuildTests     *prometheus.GaugeVec
 
+	// The last collector.recent_builds builds of each job, one series set per build.
+	RecentBuildInfo      *prometheus.GaugeVec
+	RecentBuildTimestamp *prometheus.GaugeVec
+	RecentBuildDuration  *prometheus.GaugeVec
+	RecentBuildTests     *prometheus.GaugeVec
+
 	// Test level.
 	TestsTotal   *prometheus.CounterVec
 	TestFailures *prometheus.CounterVec
@@ -41,6 +47,7 @@ type Metrics struct {
 	TestDuration *prometheus.GaugeVec
 	TestClass    *prometheus.GaugeVec
 	TestScore    *prometheus.GaugeVec
+	TestFailing  *prometheus.GaugeVec
 
 	// Stage level.
 	StageDuration     *prometheus.HistogramVec
@@ -95,6 +102,12 @@ func newMetrics(cfg *config.Config, version string) *Metrics {
 	m.LastBuildDuration = gv("last_build_duration_seconds", "Duration of the last completed build.", dims)
 	m.LastBuildTests = gv("last_build_tests", "Tests of the last completed build, by status (passed, failed, skipped).", with("status"))
 
+	recent := func(extra ...string) []string { return with(append([]string{"build"}, extra...)...) }
+	m.RecentBuildInfo = gv("recent_build_info", "Recent completed builds of each job (value is always 1; result and revision are labels). Bounded by collector.recent_builds.", recent("result", "revision"))
+	m.RecentBuildTimestamp = gv("recent_build_timestamp_seconds", "Start time of a recent build (unix seconds).", recent())
+	m.RecentBuildDuration = gv("recent_build_duration_seconds", "Duration of a recent build.", recent())
+	m.RecentBuildTests = gv("recent_build_tests", "Tests of a recent build, by status (passed, failed, skipped). Absent for builds without a test report.", recent("status"))
+
 	m.TestsTotal = cv("tests_total", "Test cases executed, by status (passed, failed, skipped), summed over builds.", with("status"))
 	m.TestFailures = cv("test_failures_total", "Failures per test case. Only tests that failed at least once are exported.", with("class", "test"))
 	m.TestRuns = cv("test_runs_total", "Executions per test case, counted since the test first failed (denominator for failure ratio).", with("class", "test"))
@@ -103,6 +116,7 @@ func newMetrics(cfg *config.Config, version string) *Metrics {
 
 	m.TestClass = gv("test_classification", "Verdict for every test that has failed, from the rules in docs/classification.md. Value is always 1; pattern (flaky, regression, fixed, environmental, ambiguous) and reason are labels.", with("class", "test", "pattern", "reason"))
 	m.TestScore = gv("test_flakiness_score", "How flaky a test looks, from 0 (not flaky) to 1 (flaky), for every test that has failed.", with("class", "test"))
+	m.TestFailing = gv("test_failing_builds", "Builds in a row in which the test has failed up to the latest build (0 = passing now). Only exported for tests that failed at least once.", with("class", "test"))
 
 	m.StageDuration = hv("stage_duration_seconds", "Duration of pipeline stages (time waiting for input excluded).", cfg.Buckets.Stage, with("stage"))
 	m.StageRuns = cv("stage_runs_total", "Pipeline stage executions, by result.", with("stage", "result"))
@@ -175,4 +189,6 @@ func (m *Metrics) forgetJob(job string) {
 	m.BuildsRunning.DeletePartialMatch(prometheus.Labels{"jenkins_job": job})
 	m.TestClass.DeletePartialMatch(prometheus.Labels{"jenkins_job": job})
 	m.TestScore.DeletePartialMatch(prometheus.Labels{"jenkins_job": job})
+	m.TestFailing.DeletePartialMatch(prometheus.Labels{"jenkins_job": job})
+	m.dropRecent(job)
 }

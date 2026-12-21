@@ -38,6 +38,7 @@ func New(cfg *config.Config, cli *jenkins.Client, version string, log *slog.Logg
 	}
 	c := &Collector{cfg: cfg, cli: cli, m: newMetrics(cfg, version), st: st, log: log, lastJobs: map[string]struct{}{}}
 	c.restoreClassifications()
+	c.restoreRecent()
 	return c, nil
 }
 
@@ -289,8 +290,13 @@ func (c *Collector) ingest(ctx context.Context, job jenkins.Job, cls config.Clas
 		}
 	}
 
+	var totals *testAgg
 	if report != nil {
-		c.applyTests(job, cls, st, b, report, count, latest)
+		t := c.applyTests(job, cls, st, b, report, count, latest)
+		totals = &t
+	}
+	if count {
+		c.recordRecent(job.FullName, st, recentBuildOf(b, result, cls.Type, c.labelMap(dims), totals))
 	}
 	return nil
 }
@@ -306,7 +312,7 @@ func stageResult(status string) string {
 
 type testAgg struct{ passed, failed, skipped float64 }
 
-func (c *Collector) applyTests(job jenkins.Job, cls config.Classification, st *jobState, b jenkins.Build, report *jenkins.TestReport, count, latest bool) {
+func (c *Collector) applyTests(job jenkins.Job, cls config.Classification, st *jobState, b jenkins.Build, report *jenkins.TestReport, count, latest bool) testAgg {
 	cfg := c.cfg
 	revision := b.Revision
 	if p := cfg.Tests.RevisionParam; p != "" && b.Params[p] != "" {
@@ -412,4 +418,11 @@ func (c *Collector) applyTests(job jenkins.Job, cls config.Classification, st *j
 			c.prune(job.FullName, st)
 		}
 	}
+	var total testAgg
+	for _, a := range byType {
+		total.passed += a.passed
+		total.failed += a.failed
+		total.skipped += a.skipped
+	}
+	return total
 }

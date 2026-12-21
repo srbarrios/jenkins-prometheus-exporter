@@ -49,6 +49,7 @@ type Collector struct {
 	MaxBuildsPerJob int           `yaml:"max_builds_per_job"` // look-back window per poll
 	InitialBackfill int           `yaml:"initial_backfill"`   // builds ingested the first time a job is seen (default 10)
 	StateFile       string        `yaml:"state_file"`         // optional; avoids double counting across restarts
+	RecentBuilds    *int          `yaml:"recent_builds"`      // builds listed per job in testops_recent_build_* (default 20, 0 = off)
 }
 
 // Discovery selects which jobs are monitored. Jobs are discovered recursively
@@ -226,6 +227,13 @@ func (c *Config) finish() error {
 	}
 	if c.Collector.InitialBackfill <= 0 {
 		c.Collector.InitialBackfill = 10
+	}
+	if c.Collector.RecentBuilds == nil {
+		n := 20
+		c.Collector.RecentBuilds = &n
+	}
+	if n := *c.Collector.RecentBuilds; n < 0 || n > 100 {
+		return fmt.Errorf("collector.recent_builds must be between 0 and 100, got %d", n)
 	}
 	if c.DefaultType == "" {
 		c.DefaultType = "other"

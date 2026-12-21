@@ -50,6 +50,7 @@ func (c *Collector) publish(job string, js *jobState, t touchedTest) {
 	c.m.dropClassification(job, t.class, t.name)
 	c.m.TestClass.WithLabelValues(join(t.dims, t.class, t.name, string(res.Pattern), string(res.Reason))...).Set(1)
 	c.m.TestScore.WithLabelValues(join(t.dims, t.class, t.name)...).Set(res.Score)
+	c.m.TestFailing.WithLabelValues(join(t.dims, t.class, t.name)...).Set(float64(res.Stats.FailStreak))
 }
 
 // prune forgets tests that stopped appearing in reports (deleted or renamed).
@@ -113,4 +114,5 @@ func (m *Metrics) dropClassification(job, class, name string) {
 	l := prometheus.Labels{"jenkins_job": job, "class": class, "test": name}
 	m.TestClass.DeletePartialMatch(l)
 	m.TestScore.DeletePartialMatch(l)
+	m.TestFailing.DeletePartialMatch(l)
 }
